@@ -691,6 +691,24 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
         targets.insert(name, target);
     }
 
+    for declaration in &system.targets {
+        let Some(alias) = declaration.substitute_name.as_ref() else {
+            continue;
+        };
+        if targets.contains_key(alias) {
+            diagnostics.push(error(
+                format!("target alias '{alias}' is declared more than once"),
+                declaration.location.clone(),
+            ));
+            continue;
+        }
+        let Some(mut target) = targets.get(&declaration.name).cloned() else {
+            continue;
+        };
+        target.name = alias.clone();
+        targets.insert(alias.clone(), target);
+    }
+
     let mut tool_files = Vec::new();
     if let Err(exception) = collect_tool_files(&config_root.join("tools"), &mut tool_files) {
         diagnostics.push(error(
@@ -782,7 +800,47 @@ mod tests {
                 "{project}: {:?}",
                 loaded.diagnostics
             );
-            assert!(loaded.project.is_some());
+            let project_config = loaded.project.expect("project config should load");
+            assert!(project_config
+                .system
+                .statements
+                .iter()
+                .all(|statement| statement.location.line > 0 && statement.location.path.is_file()));
+            assert!(project_config.targets.values().all(|target| {
+                target.path.is_file()
+                    && target.statements.iter().all(|statement| {
+                        statement.location.line > 0 && statement.location.path.is_file()
+                    })
+            }));
+            assert!(project_config.tools.iter().all(|tool| {
+                tool.path.is_file()
+                    && tool.statements.iter().all(|statement| {
+                        statement.location.line > 0 && statement.location.path.is_file()
+                    })
+            }));
+            if project == "demo" {
+                let mut target_names: Vec<_> = project_config.targets.keys().cloned().collect();
+                target_names.sort();
+                assert_eq!(
+                    target_names,
+                    ["DART", "EXAMPLE", "INST", "INST2", "SYSTEM", "TEMPLATED"]
+                );
+                assert!(project_config.targets.contains_key("INST"));
+                assert!(project_config.targets.contains_key("INST2"));
+                assert_eq!(
+                    project_config.targets["INST"].path,
+                    project_config.targets["INST2"].path
+                );
+            } else {
+                assert_eq!(
+                    project_config
+                        .targets
+                        .keys()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>(),
+                    ["SYSTEM"]
+                );
+            }
         }
     }
 }

@@ -1,8 +1,12 @@
 //! Packet definition model and source-located command/telemetry parsing.
 
-use cosmos_config::{parse_document, Diagnostic, DiagnosticSeverity, SourceLocation};
-use std::collections::HashSet;
-use std::path::Path;
+use cosmos_config::{
+    load_project, parse_document, ConfigDocument, Diagnostic, DiagnosticSeverity, ProjectConfig,
+    SourceLocation, TargetConfig,
+};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PacketKind {
@@ -34,18 +38,80 @@ pub enum ItemKind {
     ArrayParameter,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ItemDefinition {
     pub name: String,
     pub bit_offset: i64,
     pub bit_size: usize,
     pub data_type: DataType,
     pub kind: ItemKind,
+    pub array_length: Option<i64>,
+    pub constraints: ValueConstraints,
     pub description: String,
+    pub location: SourceLocation,
+    pub source_statements: Vec<cosmos_config::ConfigStatement>,
+    pub states: Vec<StateDefinition>,
+    pub limits: Vec<LimitSetDefinition>,
+    pub conversions: Vec<ConversionDefinition>,
+    pub units: Option<Units>,
+    pub format_string: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ValueConstraints {
+    pub minimum: Option<String>,
+    pub maximum: Option<String>,
+    pub default_value: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StateDefinition {
+    pub name: String,
+    pub value: String,
+    pub color: Option<String>,
+    pub hazardous: bool,
+    pub description: Option<String>,
     pub location: SourceLocation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LimitSetDefinition {
+    pub name: String,
+    pub persistence: String,
+    pub enabled: String,
+    pub thresholds: Vec<String>,
+    pub location: SourceLocation,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConversionDefinition {
+    PolynomialRead {
+        coefficients: Vec<f64>,
+        location: SourceLocation,
+    },
+    PolynomialWrite {
+        coefficients: Vec<f64>,
+        location: SourceLocation,
+    },
+    NamedRead {
+        name: String,
+        arguments: Vec<String>,
+        location: SourceLocation,
+    },
+    NamedWrite {
+        name: String,
+        arguments: Vec<String>,
+        location: SourceLocation,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Units {
+    pub name: String,
+    pub abbreviation: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct PacketDefinition {
     pub target: String,
     pub name: String,
@@ -55,12 +121,69 @@ pub struct PacketDefinition {
     pub items: Vec<ItemDefinition>,
     pub length_bits: usize,
     pub location: SourceLocation,
+    pub source_statements: Vec<cosmos_config::ConfigStatement>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PacketParseResult {
     pub packets: Vec<PacketDefinition>,
+    pub overrides: Vec<PacketOverride>,
     pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PacketOverride {
+    pub target: String,
+    pub packet: String,
+    pub item: Option<String>,
+    pub statement: cosmos_config::ConfigStatement,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TargetModel {
+    pub config: TargetConfig,
+    pub packets: Vec<PacketDefinition>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectModel {
+    pub config: ProjectConfig,
+    pub targets: HashMap<String, TargetModel>,
+    pub packets: Vec<PacketDefinition>,
+    pub limits_groups: Vec<LimitsGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LimitsGroup {
+    pub name: String,
+    pub items: Vec<LimitsGroupItem>,
+    pub location: SourceLocation,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LimitsGroupItem {
+    pub target: String,
+    pub packet: String,
+    pub item: String,
+    pub location: SourceLocation,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectModelLoad {
+    pub project: Option<ProjectModel>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Clone, Debug)]
+struct ExpandedSource {
+    source: String,
+    locations: Vec<SourceLocation>,
+}
+
+#[derive(Clone, Debug)]
+struct TemplateExpansion {
+    source: ExpandedSource,
+    diagnostics: Vec<Diagnostic>,
 }
 
 fn diagnostic(message: impl Into<String>, location: SourceLocation) -> Diagnostic {
@@ -115,6 +238,311 @@ fn parse_byte_order(value: &str, location: &SourceLocation) -> Result<ByteOrder,
     }
 }
 
+fn parse_render(line: &str) -> Option<(String, HashMap<String, i64>)> {
+    let render = line.find("render")?;
+    let mut remainder = &line[render + "render".len()..];
+    remainder = remainder.trim_start();
+    let quote = remainder.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    remainder = &remainder[1..];
+    let end_quote = remainder.find(quote)?;
+    let name = remainder[..end_quote].to_string();
+    remainder = &remainder[end_quote + 1..];
+
+    let mut locals = HashMap::new();
+    let locals_marker = remainder.find("locals")?;
+    let mut search = &remainder[locals_marker + "locals".len()..];
+    let open = search.find('{')?;
+    search = &search[open + 1..];
+    while let Some(colon) = search.find(':') {
+        let prefix = &search[..colon];
+        let variable = prefix
+            .split(|character: char| !character.is_alphanumeric() && character != '_')
+            .filter(|part| !part.is_empty())
+            .next_back()?;
+        search = &search[colon + 1..];
+        let number = search
+            .trim_start()
+            .split(|character: char| !character.is_ascii_digit() && character != '-')
+            .next()?;
+        let value = number.parse::<i64>().ok()?;
+        locals.insert(variable.to_string(), value);
+        search = &search[search.find(number)? + number.len()..];
+    }
+
+    Some((name, locals))
+}
+
+fn parse_loop(line: &str) -> Option<(String, i64, i64)> {
+    let start = line.find("<%")?;
+    let end = line[start + 2..].find("%>")? + start + 2;
+    let expression = line[start + 2..end].trim();
+    let each = expression.find("each do |")?;
+    let variable_start = each + "each do |".len();
+    let variable_end = expression[variable_start..].find('|')? + variable_start;
+    let variable = expression[variable_start..variable_end].trim().to_string();
+    let range = expression[..each].trim().trim_end_matches('.');
+    let range = range.strip_prefix('(')?.strip_suffix(')')?;
+    let (minimum, maximum) = range.split_once("..")?;
+    Some((
+        variable,
+        minimum.trim().parse::<i64>().ok()?,
+        maximum.trim().parse::<i64>().ok()?,
+    ))
+}
+
+fn replace_erbs(
+    line: &str,
+    target_name: &str,
+    locals: &HashMap<String, i64>,
+) -> Result<String, ()> {
+    let mut output = String::new();
+    let mut remaining = line;
+    while let Some(start) = remaining.find("<%=") {
+        output.push_str(&remaining[..start]);
+        let expression_start = start + 3;
+        let Some(end) = remaining[expression_start..].find("%>") else {
+            return Err(());
+        };
+        let expression = remaining[expression_start..expression_start + end].trim();
+        let value = if expression == "@target_name" {
+            target_name.to_string()
+        } else if let Some(value) = locals.get(expression) {
+            value.to_string()
+        } else {
+            return Err(());
+        };
+        output.push_str(&value);
+        remaining = &remaining[expression_start + end + 2..];
+    }
+    output.push_str(remaining);
+    Ok(output)
+}
+
+fn find_matching_end(lines: &[&str], start: usize) -> Option<usize> {
+    let mut depth = 0;
+    for (index, line) in lines.iter().enumerate().skip(start) {
+        let trimmed = line.trim();
+        if parse_loop(trimmed).is_some() {
+            depth += 1;
+        } else if trimmed == "<% end %>" {
+            depth -= 1;
+            if depth == 0 {
+                return Some(index);
+            }
+        }
+    }
+    None
+}
+
+fn expand_lines(
+    path: &Path,
+    lines: &[&str],
+    start: usize,
+    end: usize,
+    target_name: &str,
+    locals: &HashMap<String, i64>,
+    stack: &[PathBuf],
+) -> TemplateExpansion {
+    let mut source = String::new();
+    let mut locations = Vec::new();
+    let mut diagnostics = Vec::new();
+    let mut index = start;
+
+    while index < end {
+        let line = lines[index];
+        let trimmed = line.trim();
+
+        if let Some((variable, minimum, maximum)) = parse_loop(trimmed) {
+            let Some(matching_end) = find_matching_end(lines, index) else {
+                diagnostics.push(diagnostic(
+                    "unterminated ERB loop",
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: index + 1,
+                        column: 1,
+                    },
+                ));
+                break;
+            };
+            for value in minimum..=maximum {
+                let mut loop_locals = locals.clone();
+                loop_locals.insert(variable.clone(), value);
+                let expansion = expand_lines(
+                    path,
+                    lines,
+                    index + 1,
+                    matching_end,
+                    target_name,
+                    &loop_locals,
+                    stack,
+                );
+                diagnostics.extend(expansion.diagnostics);
+                if !expansion.source.source.is_empty() {
+                    source.push_str(&expansion.source.source);
+                    source.push('\n');
+                }
+                locations.extend(expansion.source.locations);
+            }
+            index = matching_end + 1;
+            continue;
+        }
+
+        if trimmed == "<% end %>" {
+            index += 1;
+            continue;
+        }
+
+        if let Some((partial, partial_locals)) = parse_render(trimmed) {
+            let partial_path = path
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .join(partial);
+            if stack.contains(&partial_path) {
+                diagnostics.push(diagnostic(
+                    "recursive render detected",
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: index + 1,
+                        column: line.len() - trimmed.len() + 1,
+                    },
+                ));
+                index += 1;
+                continue;
+            }
+            let mut merged_locals = locals.clone();
+            merged_locals.extend(partial_locals);
+            match fs::read_to_string(&partial_path) {
+                Ok(partial_source) => {
+                    let expansion = expand_template(
+                        &partial_path,
+                        &partial_source,
+                        target_name,
+                        &merged_locals,
+                        stack,
+                    );
+                    diagnostics.extend(expansion.diagnostics);
+                    if !expansion.source.source.is_empty() {
+                        source.push_str(&expansion.source.source);
+                        source.push('\n');
+                    }
+                    locations.extend(expansion.source.locations);
+                }
+                Err(exception) => diagnostics.push(diagnostic(
+                    format!("cannot render '{}': {exception}", partial_path.display()),
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: index + 1,
+                        column: line.len() - trimmed.len() + 1,
+                    },
+                )),
+            }
+            index += 1;
+            continue;
+        }
+
+        if trimmed.starts_with("<%") {
+            if trimmed.starts_with("<%= ") {
+                match replace_erbs(line, target_name, locals) {
+                    Ok(expanded) => {
+                        source.push_str(&expanded);
+                        source.push('\n');
+                        locations.push(SourceLocation {
+                            path: path.to_path_buf(),
+                            line: index + 1,
+                            column: line.len() - trimmed.len() + 1,
+                        });
+                    }
+                    Err(_) => diagnostics.push(diagnostic(
+                        "unsupported ERB expression",
+                        SourceLocation {
+                            path: path.to_path_buf(),
+                            line: index + 1,
+                            column: line.len() - trimmed.len() + 1,
+                        },
+                    )),
+                }
+            }
+            index += 1;
+            continue;
+        }
+
+        let expanded = match replace_erbs(line, target_name, locals) {
+            Ok(expanded) => expanded,
+            Err(_) => {
+                diagnostics.push(diagnostic(
+                    "unsupported ERB expression",
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: index + 1,
+                        column: line.len() - line.trim_start().len() + 1,
+                    },
+                ));
+                index += 1;
+                continue;
+            }
+        };
+        source.push_str(&expanded);
+        source.push('\n');
+        locations.push(SourceLocation {
+            path: path.to_path_buf(),
+            line: index + 1,
+            column: line.len() - line.trim_start().len() + 1,
+        });
+        index += 1;
+    }
+
+    TemplateExpansion {
+        source: ExpandedSource {
+            source: source.trim_end_matches('\n').to_string(),
+            locations,
+        },
+        diagnostics,
+    }
+}
+
+fn expand_template(
+    path: &Path,
+    source: &str,
+    target_name: &str,
+    locals: &HashMap<String, i64>,
+    stack: &[PathBuf],
+) -> TemplateExpansion {
+    let mut next_stack = stack.to_vec();
+    next_stack.push(path.to_path_buf());
+    let lines: Vec<&str> = source.lines().collect();
+    expand_lines(
+        path,
+        &lines,
+        0,
+        lines.len(),
+        target_name,
+        locals,
+        &next_stack,
+    )
+}
+
+fn remap_document(document: &mut ConfigDocument, expanded: &ExpandedSource) {
+    for statement in &mut document.statements {
+        if let Some(location) = expanded
+            .locations
+            .get(statement.location.line.saturating_sub(1))
+        {
+            statement.location = location.clone();
+        }
+    }
+    for diagnostic in &mut document.diagnostics {
+        if let Some(location) = expanded
+            .locations
+            .get(diagnostic.location.line.saturating_sub(1))
+        {
+            diagnostic.location = location.clone();
+        }
+    }
+}
+
 fn parse_fixed_item(
     statement: &cosmos_config::ConfigStatement,
     kind: ItemKind,
@@ -145,6 +573,19 @@ fn parse_fixed_item(
         &statement.location,
     )?;
     let description = statement.arguments.last().cloned().unwrap_or_default();
+    let array_length = if kind == ItemKind::ArrayParameter {
+        statement
+            .arguments
+            .get(4)
+            .map(|value| parse_offset(value, &statement.location))
+            .transpose()?
+    } else {
+        None
+    };
+    let constraints = match statement.keyword.as_str() {
+        "PARAMETER" | "ID_PARAMETER" => value_constraints(statement, 4, data_type),
+        _ => ValueConstraints::default(),
+    };
 
     Ok(ItemDefinition {
         name: name.clone(),
@@ -152,8 +593,16 @@ fn parse_fixed_item(
         bit_size,
         data_type,
         kind,
+        array_length,
+        constraints,
         description,
         location: statement.location.clone(),
+        source_statements: vec![statement.clone()],
+        states: Vec::new(),
+        limits: Vec::new(),
+        conversions: Vec::new(),
+        units: None,
+        format_string: None,
     })
 }
 
@@ -182,6 +631,19 @@ fn parse_append_item(
         &statement.location,
     )?;
     let description = statement.arguments.last().cloned().unwrap_or_default();
+    let array_length = if kind == ItemKind::ArrayItem {
+        statement
+            .arguments
+            .get(3)
+            .map(|value| parse_offset(value, &statement.location))
+            .transpose()?
+    } else {
+        None
+    };
+    let constraints = match statement.keyword.as_str() {
+        "APPEND_PARAMETER" | "APPEND_ID_PARAMETER" => value_constraints(statement, 3, data_type),
+        _ => ValueConstraints::default(),
+    };
 
     Ok(ItemDefinition {
         name: name.clone(),
@@ -189,9 +651,267 @@ fn parse_append_item(
         bit_size,
         data_type,
         kind,
+        array_length,
+        constraints,
         description,
         location: statement.location.clone(),
+        source_statements: vec![statement.clone()],
+        states: Vec::new(),
+        limits: Vec::new(),
+        conversions: Vec::new(),
+        units: None,
+        format_string: None,
     })
+}
+
+fn value_constraints(
+    statement: &cosmos_config::ConfigStatement,
+    start: usize,
+    data_type: DataType,
+) -> ValueConstraints {
+    if matches!(data_type, DataType::Uint | DataType::Int | DataType::Float) {
+        ValueConstraints {
+            minimum: statement.arguments.get(start).cloned(),
+            maximum: statement.arguments.get(start + 1).cloned(),
+            default_value: statement.arguments.get(start + 2).cloned(),
+        }
+    } else {
+        ValueConstraints {
+            minimum: None,
+            maximum: None,
+            default_value: statement.arguments.get(start).cloned(),
+        }
+    }
+}
+
+fn parse_integer_literal(value: &str) -> Option<i128> {
+    let (negative, unsigned) = value
+        .strip_prefix('-')
+        .map_or((false, value), |value| (true, value));
+    let integer = if let Some(hex) = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))
+    {
+        i128::from_str_radix(hex, 16).ok()?
+    } else {
+        unsigned.parse::<i128>().ok()?
+    };
+    Some(if negative { -integer } else { integer })
+}
+
+fn parse_item_metadata(item: &mut ItemDefinition, diagnostics: &mut Vec<Diagnostic>) {
+    for statement in item.source_statements.iter().skip(1) {
+        let invalid = |message: String| diagnostic(message, statement.location.clone());
+        match statement.keyword.as_str() {
+            "STATE" => {
+                if statement.arguments.len() < 2 {
+                    diagnostics.push(invalid("STATE requires a name and value".to_string()));
+                    continue;
+                }
+                let hazardous = statement
+                    .arguments
+                    .iter()
+                    .any(|argument| argument == "HAZARDOUS");
+                let color = statement
+                    .arguments
+                    .get(2)
+                    .filter(|value| value.as_str() != "HAZARDOUS")
+                    .cloned();
+                let description = hazardous
+                    .then(|| statement.arguments.last().cloned())
+                    .flatten();
+                item.states.push(StateDefinition {
+                    name: statement.arguments[0].clone(),
+                    value: statement.arguments[1].clone(),
+                    color,
+                    hazardous,
+                    description,
+                    location: statement.location.clone(),
+                });
+            }
+            "LIMITS" => {
+                if statement.arguments.len() < 4 {
+                    diagnostics.push(invalid(
+                        "LIMITS requires a name, persistence, enabled flag, and thresholds"
+                            .to_string(),
+                    ));
+                    continue;
+                }
+                let thresholds = &statement.arguments[3..];
+                if !matches!(thresholds.len(), 4 | 6)
+                    || thresholds.iter().any(|threshold| {
+                        threshold
+                            .parse::<f64>()
+                            .map_or(true, |value| !value.is_finite())
+                    })
+                    || statement.arguments[1].parse::<usize>().is_err()
+                    || !matches!(statement.arguments[2].as_str(), "ENABLED" | "DISABLED")
+                {
+                    diagnostics.push(invalid(
+                        "LIMITS has invalid persistence, enable state, or thresholds".to_string(),
+                    ));
+                    continue;
+                }
+                item.limits.push(LimitSetDefinition {
+                    name: statement.arguments[0].clone(),
+                    persistence: statement.arguments[1].clone(),
+                    enabled: statement.arguments[2].clone(),
+                    thresholds: thresholds.to_vec(),
+                    location: statement.location.clone(),
+                });
+            }
+            "UNITS" => {
+                if statement.arguments.len() != 2 {
+                    diagnostics.push(invalid(
+                        "UNITS requires a name and abbreviation".to_string(),
+                    ));
+                    continue;
+                }
+                item.units = Some(Units {
+                    name: statement.arguments[0].clone(),
+                    abbreviation: statement.arguments[1].clone(),
+                });
+            }
+            "FORMAT_STRING" => {
+                if statement.arguments.len() != 1 {
+                    diagnostics.push(invalid(
+                        "FORMAT_STRING requires one format argument".to_string(),
+                    ));
+                    continue;
+                }
+                item.format_string = statement.arguments.first().cloned();
+            }
+            "POLY_READ_CONVERSION" | "POLY_WRITE_CONVERSION" => {
+                let coefficients: Result<Vec<f64>, _> = statement
+                    .arguments
+                    .iter()
+                    .map(|value| value.parse::<f64>())
+                    .collect();
+                let Ok(coefficients) = coefficients else {
+                    diagnostics.push(invalid(format!(
+                        "{} contains a non-numeric coefficient",
+                        statement.keyword
+                    )));
+                    continue;
+                };
+                if coefficients.is_empty() || coefficients.iter().any(|value| !value.is_finite()) {
+                    diagnostics.push(invalid(format!(
+                        "{} requires finite coefficients",
+                        statement.keyword
+                    )));
+                    continue;
+                }
+                let conversion = if statement.keyword == "POLY_READ_CONVERSION" {
+                    ConversionDefinition::PolynomialRead {
+                        coefficients,
+                        location: statement.location.clone(),
+                    }
+                } else {
+                    ConversionDefinition::PolynomialWrite {
+                        coefficients,
+                        location: statement.location.clone(),
+                    }
+                };
+                item.conversions.push(conversion);
+            }
+            "READ_CONVERSION" | "WRITE_CONVERSION" => {
+                let Some(name) = statement.arguments.first() else {
+                    diagnostics.push(invalid(format!(
+                        "{} requires a conversion name",
+                        statement.keyword
+                    )));
+                    continue;
+                };
+                let arguments = statement.arguments.iter().skip(1).cloned().collect();
+                let conversion = if statement.keyword == "READ_CONVERSION" {
+                    ConversionDefinition::NamedRead {
+                        name: name.clone(),
+                        arguments,
+                        location: statement.location.clone(),
+                    }
+                } else {
+                    ConversionDefinition::NamedWrite {
+                        name: name.clone(),
+                        arguments,
+                        location: statement.location.clone(),
+                    }
+                };
+                item.conversions.push(conversion);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn validate_constraints(item: &ItemDefinition) -> Result<(), String> {
+    let parse = |value: &str| -> Result<Option<f64>, String> {
+        if value == "MIN"
+            || value == "MAX"
+            || value.starts_with("MIN_")
+            || value.starts_with("MAX_")
+        {
+            return Ok(None);
+        }
+        let parsed = match item.data_type {
+            DataType::Uint | DataType::Int => parse_integer_literal(value)
+                .map(|number| number as f64)
+                .ok_or_else(|| format!("'{value}' is not an integer constraint"))?,
+            DataType::Float => value
+                .parse::<f64>()
+                .map_err(|_| format!("'{value}' is not a floating-point constraint"))?,
+            _ => return Ok(None),
+        };
+        if !parsed.is_finite() {
+            return Err(format!("'{value}' is not finite"));
+        }
+        if item.data_type == DataType::Uint && parsed < 0.0 {
+            return Err(format!("'{value}' is negative for an unsigned item"));
+        }
+        Ok(Some(parsed))
+    };
+
+    let minimum = item
+        .constraints
+        .minimum
+        .as_deref()
+        .map(parse)
+        .transpose()?
+        .flatten();
+    let maximum = item
+        .constraints
+        .maximum
+        .as_deref()
+        .map(parse)
+        .transpose()?
+        .flatten();
+    let default = item
+        .constraints
+        .default_value
+        .as_deref()
+        .map(parse)
+        .transpose()?
+        .flatten();
+
+    if let (Some(minimum), Some(maximum)) = (minimum, maximum) {
+        if minimum > maximum {
+            return Err("minimum constraint exceeds maximum constraint".to_string());
+        }
+    }
+    if default.is_some_and(|value| {
+        minimum.is_some_and(|minimum| value < minimum)
+            || maximum.is_some_and(|maximum| value > maximum)
+    }) {
+        return Err("default value is outside the minimum/maximum constraints".to_string());
+    }
+
+    Ok(())
+}
+
+fn storage_size(item: &ItemDefinition) -> usize {
+    match item.array_length {
+        Some(count) if count > 0 => item.bit_size.saturating_mul(count as usize),
+        _ => item.bit_size,
+    }
 }
 
 fn is_modifier(keyword: &str) -> bool {
@@ -203,6 +923,7 @@ fn is_modifier(keyword: &str) -> bool {
             | "LIMITS"
             | "LIMITS_RESPONSE"
             | "READ_CONVERSION"
+            | "WRITE_CONVERSION"
             | "POLY_READ_CONVERSION"
             | "POLY_WRITE_CONVERSION"
             | "GENERIC_WRITE_CONVERSION_START"
@@ -225,17 +946,380 @@ fn is_modifier(keyword: &str) -> bool {
 }
 
 pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseResult {
+    parse_packet_file_resolved(path, source, "")
+}
+
+pub fn parse_packet_file_resolved(
+    path: impl AsRef<Path>,
+    source: &str,
+    target_name: &str,
+) -> PacketParseResult {
     let path = path.as_ref();
-    let document = parse_document(path, source);
+    let expansion = expand_template(path, source, target_name, &HashMap::new(), &[]);
+    let mut document = parse_document(path, &expansion.source.source);
+    remap_document(&mut document, &expansion.source);
     let mut result = PacketParseResult {
         packets: Vec::new(),
-        diagnostics: document.diagnostics,
+        overrides: Vec::new(),
+        diagnostics: expansion.diagnostics,
     };
+    result.diagnostics.append(&mut document.diagnostics);
+    parse_packet_document(document, result)
+}
+
+pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
+    let loaded = load_project(root);
+    let mut diagnostics = loaded.diagnostics;
+    let Some(config) = loaded.project else {
+        return ProjectModelLoad {
+            project: None,
+            diagnostics,
+        };
+    };
+
+    let mut target_models = HashMap::new();
+    let mut all_packets = Vec::new();
+    let mut all_overrides = Vec::new();
+
+    for (name, target) in &config.targets {
+        let source_target = config
+            .system
+            .targets
+            .iter()
+            .find(|declaration| declaration.substitute_name.as_deref() == Some(name.as_str()))
+            .map(|declaration| declaration.name.as_str())
+            .unwrap_or(name);
+        let cmd_tlm_directory = target.path.parent().map_or_else(
+            || config.root.join("targets").join(name).join("cmd_tlm"),
+            |parent| parent.join("cmd_tlm"),
+        );
+        let mut packet_files = Vec::new();
+
+        packet_files.extend(
+            target
+                .command_files
+                .iter()
+                .map(|file| cmd_tlm_directory.join(file)),
+        );
+        packet_files.extend(
+            target
+                .telemetry_files
+                .iter()
+                .map(|file| cmd_tlm_directory.join(file)),
+        );
+
+        if packet_files.is_empty() {
+            if let Ok(entries) = fs::read_dir(&cmd_tlm_directory) {
+                let mut defaults: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .filter(|path| {
+                        path.extension().and_then(|extension| extension.to_str()) == Some("txt")
+                            && !path
+                                .file_name()
+                                .and_then(|file_name| file_name.to_str())
+                                .is_some_and(|file_name| file_name.starts_with('_'))
+                            && !path
+                                .file_name()
+                                .and_then(|file_name| file_name.to_str())
+                                .is_some_and(|file_name| file_name == "limits_groups.txt")
+                    })
+                    .collect();
+                defaults.sort();
+                packet_files.extend(defaults);
+            }
+        }
+
+        let mut target_packets = Vec::new();
+        let mut target_overrides = Vec::new();
+        for packet_file in packet_files {
+            match fs::read_to_string(&packet_file) {
+                Ok(source) => {
+                    let mut result = parse_packet_file_resolved(&packet_file, &source, name);
+                    for packet in &mut result.packets {
+                        if packet.target == source_target {
+                            packet.target = name.clone();
+                        }
+                    }
+                    if source_target != name {
+                        for override_entry in &mut result.overrides {
+                            if override_entry.target == source_target {
+                                override_entry.target = name.clone();
+                            }
+                        }
+                    }
+                    diagnostics.extend(result.diagnostics);
+                    target_packets.extend(result.packets);
+                    target_overrides.extend(result.overrides);
+                }
+                Err(exception) => diagnostics.push(diagnostic(
+                    format!(
+                        "cannot read packet definition '{}': {exception}",
+                        packet_file.display()
+                    ),
+                    SourceLocation {
+                        path: packet_file,
+                        line: 1,
+                        column: 1,
+                    },
+                )),
+            }
+        }
+
+        all_overrides.extend(target_overrides);
+        all_packets.extend(target_packets.iter().cloned());
+        target_models.insert(
+            name.clone(),
+            TargetModel {
+                config: target.clone(),
+                packets: target_packets,
+            },
+        );
+    }
+
+    apply_packet_overrides(&mut all_packets, all_overrides, &mut diagnostics);
+    for (name, target) in &mut target_models {
+        target.packets = all_packets
+            .iter()
+            .filter(|packet| packet.target == *name)
+            .cloned()
+            .collect();
+    }
+
+    let limits_groups = load_limits_groups(&config, &all_packets, &mut diagnostics);
+
+    ProjectModelLoad {
+        project: Some(ProjectModel {
+            config,
+            targets: target_models,
+            packets: all_packets,
+            limits_groups,
+        }),
+        diagnostics,
+    }
+}
+
+fn load_limits_groups(
+    config: &ProjectConfig,
+    packets: &[PacketDefinition],
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<LimitsGroup> {
+    let Some(system_target) = config.targets.get("SYSTEM") else {
+        return Vec::new();
+    };
+    let path = system_target
+        .path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("cmd_tlm")
+        .join("limits_groups.txt");
+    if !path.is_file() {
+        return Vec::new();
+    }
+
+    let source = match fs::read_to_string(&path) {
+        Ok(source) => source,
+        Err(exception) => {
+            diagnostics.push(diagnostic(
+                format!(
+                    "cannot read limits groups '{}': {exception}",
+                    path.display()
+                ),
+                SourceLocation {
+                    path,
+                    line: 1,
+                    column: 1,
+                },
+            ));
+            return Vec::new();
+        }
+    };
+
+    let document = parse_document(&path, &source);
+    diagnostics.extend(document.diagnostics);
+    let mut groups: Vec<LimitsGroup> = Vec::new();
+    for statement in document.statements {
+        match statement.keyword.as_str() {
+            "LIMITS_GROUP" if statement.arguments.len() == 1 => {
+                groups.push(LimitsGroup {
+                    name: statement.arguments[0].clone(),
+                    items: Vec::new(),
+                    location: statement.location,
+                });
+            }
+            "LIMITS_GROUP_ITEM" if statement.arguments.len() == 3 => {
+                let Some(group) = groups.last_mut() else {
+                    diagnostics.push(diagnostic(
+                        "LIMITS_GROUP_ITEM has no preceding LIMITS_GROUP",
+                        statement.location,
+                    ));
+                    continue;
+                };
+                group.items.push(LimitsGroupItem {
+                    target: statement.arguments[0].clone(),
+                    packet: statement.arguments[1].clone(),
+                    item: statement.arguments[2].clone(),
+                    location: statement.location,
+                });
+            }
+            "LIMITS_GROUP" | "LIMITS_GROUP_ITEM" => diagnostics.push(diagnostic(
+                format!("invalid parameters for '{}'", statement.keyword),
+                statement.location,
+            )),
+            _ => diagnostics.push(diagnostic(
+                format!("unknown limits group keyword '{}'", statement.keyword),
+                statement.location,
+            )),
+        }
+    }
+
+    for group in &groups {
+        for item in &group.items {
+            let exists = packets.iter().any(|packet| {
+                packet.target == item.target
+                    && packet.name == item.packet
+                    && packet
+                        .items
+                        .iter()
+                        .any(|definition| definition.name == item.item)
+            });
+            if !exists {
+                diagnostics.push(diagnostic(
+                    format!(
+                        "limits group '{}' references unknown item '{} {} {}'",
+                        group.name, item.target, item.packet, item.item
+                    ),
+                    item.location.clone(),
+                ));
+            }
+        }
+    }
+
+    groups
+}
+
+fn parse_packet_document(
+    document: ConfigDocument,
+    mut result: PacketParseResult,
+) -> PacketParseResult {
     let mut packet_keys = HashSet::new();
+    let mut selected_packet: Option<(String, String)> = None;
+    let mut selected_item: Option<String> = None;
 
     for statement in document.statements {
         match statement.keyword.as_str() {
+            "SELECT_TELEMETRY" | "SELECT_COMMAND" => {
+                if statement.arguments.len() != 2 {
+                    result.diagnostics.push(diagnostic(
+                        format!("{} requires target and packet names", statement.keyword),
+                        statement.location,
+                    ));
+                    selected_packet = None;
+                    selected_item = None;
+                    continue;
+                }
+                let target = statement.arguments[0].clone();
+                let packet = statement.arguments[1].clone();
+                result.overrides.push(PacketOverride {
+                    target: target.clone(),
+                    packet: packet.clone(),
+                    item: None,
+                    statement: statement.clone(),
+                });
+                selected_packet = Some((target, packet));
+                selected_item = None;
+                continue;
+            }
+            "SELECT_ITEM" | "SELECT_PARAMETER" => {
+                let context = selected_packet.clone().or_else(|| {
+                    result
+                        .packets
+                        .last()
+                        .map(|packet| (packet.target.clone(), packet.name.clone()))
+                });
+                let Some((target, packet)) = context else {
+                    result.diagnostics.push(diagnostic(
+                        format!("{} has no selected packet", statement.keyword),
+                        statement.location,
+                    ));
+                    continue;
+                };
+                let Some(item) = statement.arguments.first() else {
+                    result.diagnostics.push(diagnostic(
+                        format!("{} requires an item name", statement.keyword),
+                        statement.location,
+                    ));
+                    continue;
+                };
+                selected_item = Some(item.clone());
+                result.overrides.push(PacketOverride {
+                    target: target.clone(),
+                    packet: packet.clone(),
+                    item: selected_item.clone(),
+                    statement,
+                });
+                selected_packet = Some((target, packet));
+                continue;
+            }
+            "DELETE_ITEM" | "DELETE_PARAMETER" => {
+                let context = selected_packet.clone().or_else(|| {
+                    result
+                        .packets
+                        .last()
+                        .map(|packet| (packet.target.clone(), packet.name.clone()))
+                });
+                let Some((target, packet)) = context else {
+                    result.diagnostics.push(diagnostic(
+                        format!("{} has no selected packet", statement.keyword),
+                        statement.location,
+                    ));
+                    continue;
+                };
+                let Some(item) = statement.arguments.first() else {
+                    result.diagnostics.push(diagnostic(
+                        format!("{} requires an item name", statement.keyword),
+                        statement.location,
+                    ));
+                    continue;
+                };
+                result.overrides.push(PacketOverride {
+                    target,
+                    packet,
+                    item: Some(item.clone()),
+                    statement,
+                });
+                continue;
+            }
+            _ => {}
+        }
+
+        if let Some((target, packet)) = selected_packet.as_ref() {
+            if is_modifier(&statement.keyword) {
+                result.overrides.push(PacketOverride {
+                    target: target.clone(),
+                    packet: packet.clone(),
+                    item: selected_item.clone(),
+                    statement,
+                });
+                continue;
+            }
+        }
+
+        if !matches!(statement.keyword.as_str(), "COMMAND" | "TELEMETRY") {
+            if let Some(packet) = result.packets.last_mut() {
+                packet.source_statements.push(statement.clone());
+                if is_modifier(&statement.keyword) {
+                    if let Some(item) = packet.items.last_mut() {
+                        item.source_statements.push(statement.clone());
+                    }
+                }
+            }
+        }
+
+        match statement.keyword.as_str() {
             "COMMAND" | "TELEMETRY" => {
+                selected_packet = None;
+                selected_item = None;
                 let kind = if statement.keyword == "COMMAND" {
                     PacketKind::Command
                 } else {
@@ -277,7 +1361,8 @@ pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseRes
                     description: description.cloned().unwrap_or_default(),
                     items: Vec::new(),
                     length_bits: 0,
-                    location: statement.location,
+                    location: statement.location.clone(),
+                    source_statements: vec![statement],
                 });
             }
             "ITEM" | "PARAMETER" | "ID_ITEM" | "ID_PARAMETER" => {
@@ -299,7 +1384,7 @@ pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseRes
                 };
                 match parse_fixed_item(&statement, kind, data_type_index) {
                     Ok(item) => {
-                        let end = item.bit_offset + item.bit_size as i64;
+                        let end = item.bit_offset + storage_size(&item) as i64;
                         if end > 0 {
                             packet.length_bits = packet.length_bits.max(end as usize);
                         }
@@ -325,7 +1410,7 @@ pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseRes
                 };
                 match parse_append_item(&statement, kind, 2, packet.length_bits) {
                     Ok(item) => {
-                        packet.length_bits = packet.length_bits.saturating_add(item.bit_size);
+                        packet.length_bits = packet.length_bits.saturating_add(storage_size(&item));
                         packet.items.push(item);
                     }
                     Err(value) => result.diagnostics.push(value),
@@ -341,7 +1426,7 @@ pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseRes
                 };
                 match parse_append_item(&statement, ItemKind::ArrayItem, 2, packet.length_bits) {
                     Ok(item) => {
-                        packet.length_bits = packet.length_bits.saturating_add(item.bit_size);
+                        packet.length_bits = packet.length_bits.saturating_add(storage_size(&item));
                         packet.items.push(item);
                     }
                     Err(value) => result.diagnostics.push(value),
@@ -357,7 +1442,7 @@ pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseRes
                 };
                 match parse_fixed_item(&statement, ItemKind::ArrayParameter, 3) {
                     Ok(item) => {
-                        let end = item.bit_offset + item.bit_size as i64;
+                        let end = item.bit_offset + storage_size(&item) as i64;
                         if end > 0 {
                             packet.length_bits = packet.length_bits.max(end as usize);
                         }
@@ -375,6 +1460,17 @@ pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseRes
         }
     }
 
+    for packet in &mut result.packets {
+        for item in &mut packet.items {
+            parse_item_metadata(item, &mut result.diagnostics);
+            if let Err(message) = validate_constraints(item) {
+                result
+                    .diagnostics
+                    .push(diagnostic(message, item.location.clone()));
+            }
+        }
+    }
+
     for packet in &result.packets {
         let mut item_names = HashSet::new();
         for item in &packet.items {
@@ -388,6 +1484,97 @@ pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseRes
     }
 
     result
+}
+
+fn apply_packet_overrides(
+    packets: &mut [PacketDefinition],
+    overrides: Vec<PacketOverride>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for override_entry in overrides {
+        let Some(packet) = packets.iter_mut().find(|packet| {
+            packet.target == override_entry.target && packet.name == override_entry.packet
+        }) else {
+            diagnostics.push(diagnostic(
+                format!(
+                    "override references unknown packet '{} {}'",
+                    override_entry.target, override_entry.packet
+                ),
+                override_entry.statement.location,
+            ));
+            continue;
+        };
+
+        match override_entry.statement.keyword.as_str() {
+            "SELECT_TELEMETRY" | "SELECT_COMMAND" => {
+                packet
+                    .source_statements
+                    .push(override_entry.statement.clone());
+            }
+            "SELECT_ITEM" | "SELECT_PARAMETER" => {
+                let Some(item_name) = override_entry.item.as_deref() else {
+                    continue;
+                };
+                let Some(item) = packet.items.iter_mut().find(|item| item.name == item_name) else {
+                    diagnostics.push(diagnostic(
+                        format!(
+                            "override references unknown item '{}' in packet '{}'",
+                            item_name, packet.name
+                        ),
+                        override_entry.statement.location,
+                    ));
+                    continue;
+                };
+                item.source_statements
+                    .push(override_entry.statement.clone());
+            }
+            "DELETE_ITEM" | "DELETE_PARAMETER" => {
+                let Some(item_name) = override_entry.item.as_deref() else {
+                    continue;
+                };
+                let before = packet.items.len();
+                packet.items.retain(|item| item.name != item_name);
+                if packet.items.len() == before {
+                    diagnostics.push(diagnostic(
+                        format!(
+                            "cannot delete unknown item '{}' from packet '{}'",
+                            item_name, packet.name
+                        ),
+                        override_entry.statement.location,
+                    ));
+                }
+            }
+            _ => {
+                if let Some(item_name) = override_entry.item.as_deref() {
+                    if let Some(item) = packet.items.iter_mut().find(|item| item.name == item_name)
+                    {
+                        item.source_statements
+                            .push(override_entry.statement.clone());
+                    } else {
+                        diagnostics.push(diagnostic(
+                            format!(
+                                "modifier references unknown item '{}' in packet '{}'",
+                                item_name, packet.name
+                            ),
+                            override_entry.statement.location,
+                        ));
+                    }
+                } else {
+                    packet.source_statements.push(override_entry.statement);
+                }
+            }
+        }
+    }
+    for packet in packets {
+        for item in &mut packet.items {
+            item.states.clear();
+            item.limits.clear();
+            item.conversions.clear();
+            item.units = None;
+            item.format_string = None;
+            parse_item_metadata(item, diagnostics);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -442,6 +1629,79 @@ mod tests {
     }
 
     #[test]
+    fn parses_item_constraints_states_limits_and_conversions() {
+        let result = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             APPEND_ITEM TEMP 16 UINT \"Temperature\"\n\
+               STATE OK 0 GREEN\n\
+               LIMITS DEFAULT 1 ENABLED -10 -5 5 10\n\
+               POLY_READ_CONVERSION -100.0 0.00305\n\
+               UNITS CELSIUS C\n\
+               FORMAT_STRING \"%0.3f\"\n\
+             COMMAND INST SET BIG_ENDIAN \"Set value\"\n\
+               APPEND_PARAMETER VALUE 8 UINT 0 10 5 \"Value\"\n",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        let telemetry = &result.packets[0];
+        let temp = &telemetry.items[0];
+        assert_eq!(temp.states[0].name, "OK");
+        assert_eq!(temp.limits[0].thresholds, ["-10", "-5", "5", "10"]);
+        assert_eq!(temp.units.as_ref().unwrap().abbreviation, "C");
+        assert_eq!(temp.format_string.as_deref(), Some("%0.3f"));
+        assert!(matches!(
+            temp.conversions[0],
+            ConversionDefinition::PolynomialRead { .. }
+        ));
+        let command = &result.packets[1];
+        assert_eq!(command.items[0].constraints.minimum.as_deref(), Some("0"));
+        assert_eq!(command.items[0].constraints.maximum.as_deref(), Some("10"));
+        assert_eq!(
+            command.items[0].constraints.default_value.as_deref(),
+            Some("5")
+        );
+    }
+
+    #[test]
+    fn rejects_non_numeric_conversion_coefficients() {
+        let result = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             APPEND_ITEM VALUE 8 UINT \"Value\"\n\
+               POLY_READ_CONVERSION 1 nope\n",
+        );
+        assert!(result
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("non-numeric coefficient")));
+    }
+
+    #[test]
+    fn rejects_invalid_parameter_ranges_and_defaults() {
+        let result = parse_packet_file(
+            "commands.txt",
+            "COMMAND INST SET BIG_ENDIAN \"Set value\"\n\
+             PARAMETER BAD_RANGE 0 8 UINT 10 1 4 \"Minimum exceeds maximum\"\n\
+             PARAMETER BAD_DEFAULT 8 8 UINT 0 5 6 \"Default exceeds maximum\"\n\
+             PARAMETER NEGATIVE 16 8 UINT -1 5 0 \"Negative unsigned range\"\n",
+        );
+        assert_eq!(result.diagnostics.len(), 3, "{:?}", result.diagnostics);
+        assert!(result.diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("minimum constraint exceeds maximum")
+        }));
+        assert!(result
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("outside")));
+        assert!(result
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("unsigned")));
+    }
+
+    #[test]
     fn loads_demo_packet_definitions() {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../corpus/fixtures/cosmos-4.5.2/demo/targets");
@@ -473,5 +1733,174 @@ mod tests {
             diagnostics.extend(result.diagnostics);
         }
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    }
+
+    #[test]
+    fn loads_demo_and_install_project_models() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/fixtures/cosmos-4.5.2");
+
+        for project_name in ["demo", "install"] {
+            let loaded = load_project_model(fixture.join(project_name));
+            assert!(
+                loaded.diagnostics.is_empty(),
+                "{project_name}: {:#?}",
+                loaded.diagnostics
+            );
+            let project = loaded.project.expect("project model should load");
+            assert!(!project.targets.is_empty());
+            assert!(
+                project
+                    .config
+                    .targets
+                    .values()
+                    .all(|target| target.path.is_file()),
+                "{project_name}: every target model should resolve to a source file"
+            );
+        }
+
+        let install = load_project_model(fixture.join("install"));
+        let install_project = install.project.expect("install project should load");
+        assert!(install_project
+            .packets
+            .iter()
+            .any(|packet| packet.target == "SYSTEM" && packet.name == "META"));
+
+        let demo = load_project_model(fixture.join("demo"));
+        let demo_project = demo.project.expect("demo project should load");
+        let inst = demo_project.targets.get("INST").expect("INST target");
+        let inst2 = demo_project
+            .targets
+            .get("INST2")
+            .expect("INST2 alias target");
+        assert!(
+            inst.packets.iter().any(|packet| packet.name == "COLLECT"),
+            "COLLECT packet should be loaded"
+        );
+        let command_names: HashSet<_> = inst
+            .packets
+            .iter()
+            .filter(|packet| packet.kind == PacketKind::Command)
+            .map(|packet| packet.name.as_str())
+            .collect();
+        assert_eq!(
+            command_names,
+            [
+                "ABORT",
+                "ARYCMD",
+                "ASCIICMD",
+                "CLEAR",
+                "COLLECT",
+                "FLTCMD",
+                "SETPARAMS",
+                "SLRPNLDEPLOY",
+                "SLRPNLRESET",
+            ]
+            .into_iter()
+            .collect()
+        );
+        let telemetry_names: HashSet<_> = inst
+            .packets
+            .iter()
+            .filter(|packet| packet.kind == PacketKind::Telemetry)
+            .map(|packet| packet.name.as_str())
+            .collect();
+        assert_eq!(
+            telemetry_names,
+            ["ADCS", "HEALTH_STATUS", "IMAGE", "MECH", "PARAMS"]
+                .into_iter()
+                .collect()
+        );
+        assert!(
+            inst.packets
+                .iter()
+                .flat_map(|packet| &packet.items)
+                .any(|item| item.name == "CCSDSVER"),
+            "rendered CCSDS items should be loaded"
+        );
+        assert!(
+            inst.packets
+                .iter()
+                .find(|packet| packet.name == "MECH")
+                .is_some_and(|packet| packet.items.iter().all(|item| item.name != "EXTRA")),
+            "telemetry delete overrides should be applied"
+        );
+        assert!(
+            inst.packets
+                .iter()
+                .find(|packet| packet.name == "MECH")
+                .is_some_and(|packet| {
+                    packet
+                        .items
+                        .iter()
+                        .find(|item| item.name == "SLRPNL1")
+                        .is_some_and(|item| {
+                            item.source_statements
+                                .iter()
+                                .any(|statement| statement.keyword == "LIMITS")
+                        })
+                }),
+            "selected item modifiers should remain attached to the item"
+        );
+        assert!(
+            inst2
+                .packets
+                .iter()
+                .any(|packet| packet.target == "INST2" && packet.name == "ADCS"),
+            "target aliases should load their shared packet definitions"
+        );
+        let health_status = inst
+            .packets
+            .iter()
+            .find(|packet| packet.name == "HEALTH_STATUS")
+            .expect("health status packet");
+        let array = health_status
+            .items
+            .iter()
+            .find(|item| item.name == "ARY")
+            .expect("array telemetry item");
+        assert_eq!(array.array_length, Some(80));
+        assert_eq!(array.bit_size, 8);
+        let temperature = health_status
+            .items
+            .iter()
+            .find(|item| item.name == "TEMP1")
+            .expect("temperature telemetry item");
+        assert_eq!(temperature.limits.len(), 2);
+        assert_eq!(temperature.units.as_ref().unwrap().abbreviation, "C");
+        assert_eq!(temperature.format_string.as_deref(), Some("%0.3f"));
+        assert_eq!(temperature.conversions.len(), 2);
+        let ascii_command = inst
+            .packets
+            .iter()
+            .find(|packet| packet.name == "ASCIICMD")
+            .expect("ASCII command");
+        let string_parameter = ascii_command
+            .items
+            .iter()
+            .find(|item| item.name == "STRING")
+            .expect("ASCII string parameter");
+        assert_eq!(
+            string_parameter.constraints.default_value.as_deref(),
+            Some("NOOP")
+        );
+        assert!(string_parameter.constraints.minimum.is_none());
+        assert!(health_status
+            .source_statements
+            .iter()
+            .any(|statement| statement.keyword == "LIMITS"));
+        assert_eq!(demo_project.limits_groups.len(), 2);
+        assert_eq!(demo_project.limits_groups[1].items.len(), 2);
+        assert!(
+            demo_project.packets.iter().all(|packet| {
+                packet.location.line > 0
+                    && packet.location.path.is_file()
+                    && packet
+                        .items
+                        .iter()
+                        .all(|item| item.location.line > 0 && item.location.path.is_file())
+            }),
+            "every loaded packet should have a source location"
+        );
     }
 }

@@ -20,6 +20,8 @@ jobs:
           python-version: "3.12"
       - name: Validate corpus manifest
         run: python scripts/validate-corpus.py
+      - name: Test corpus validation
+        run: python -m unittest discover -s scripts -p "test_*.py"
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check workspace
