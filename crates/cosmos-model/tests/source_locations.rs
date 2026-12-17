@@ -842,6 +842,13 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
     let directory = root.join("targets").join("SYSTEM");
     let target_file = directory.join("target.txt");
     let meta = directory.join("cmd_tlm").join("meta.txt");
+    let nested = directory.join("cmd_tlm").join("nested").join("extra.txt");
+    let partial = nested.with_file_name("_fields.txt");
+    let hidden = directory
+        .join("cmd_tlm")
+        .join(".hidden")
+        .join("ignored.txt");
+    let xtce = nested.with_file_name("unsupported.xtce");
     let groups = directory.join("cmd_tlm").join("limits_groups.txt");
     let tool = directory.join("tools").join("example").join("example.txt");
     fs::create_dir_all(system.parent().unwrap()).unwrap();
@@ -895,6 +902,9 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
 
     for (path, contents) in [
             (&meta, "TELEMETRY SYSTEM META BIG_ENDIAN\n  APPEND_ID_ITEM PKTID 8 UINT 1\n  APPEND_ITEM CONFIG 256 STRING\n  APPEND_ITEM COSMOS_VERSION 240 STRING\n  APPEND_ITEM USER_VERSION 240 STRING\n  APPEND_ITEM RUBY_VERSION 240 STRING\n"),
+            (&nested, "TELEMETRY SYSTEM EXTRA BIG_ENDIAN\n<%= render \"_fields.txt\" %>\n"),
+            (&partial, "APPEND_ITEM VALUE 8 UINT\n"),
+            (&hidden, "this invalid file must not be loaded\n"),
             (&groups, "LIMITS_GROUP META_GROUP\n  LIMITS_GROUP_ITEM SYSTEM META PKTID\n"),
             (&tool, "TITLE \"System tool\"\n"),
         ] {
@@ -910,19 +920,49 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
     let project = no_target_file.project.unwrap();
     let target = &project.targets["SYSTEM"];
     assert_eq!(target.config.path, None);
-    assert_eq!(target.packets.len(), 2);
+    assert_eq!(target.packets.len(), 3);
     assert!(target
         .packets
         .iter()
         .any(|packet| packet.kind == PacketKind::Telemetry
             && packet.origin == ModelOrigin::Source
             && packet.location.path == meta));
+    let extra = target
+        .packets
+        .iter()
+        .find(|packet| packet.name == "EXTRA")
+        .unwrap();
+    assert_eq!(extra.location.path, nested);
+    assert_eq!(
+        extra
+            .items
+            .iter()
+            .find(|item| item.name == "VALUE")
+            .unwrap()
+            .location
+            .path,
+        partial
+    );
     assert_eq!(project.limits_groups.len(), 1);
     assert!(project
         .config
         .tools
         .iter()
         .any(|entry| entry.path == tool && entry.target.as_deref() == Some("SYSTEM")));
+
+    fs::write(&xtce, "<SpaceSystem/>").unwrap();
+    let unsupported = load_project_model(&root);
+    let diagnostic = unsupported
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.contains("XTCE"))
+        .expect("unsupported XTCE diagnostic");
+    assert_eq!(diagnostic.location.path, xtce);
+    assert_eq!(
+        (diagnostic.location.line, diagnostic.location.column),
+        (1, 1)
+    );
+    fs::remove_file(&xtce).unwrap();
 
     fs::write(&system, "DECLARE_TARGET SYSTEM\n").unwrap();
     let explicit_without_file = load_project_model(&root);
@@ -945,7 +985,9 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
         "{:?}",
         with_target_file.diagnostics
     );
-    let target = &with_target_file.project.unwrap().config.targets["SYSTEM"];
+    let project = with_target_file.project.unwrap();
+    assert_eq!(project.targets["SYSTEM"].packets.len(), 2);
+    let target = &project.config.targets["SYSTEM"];
     assert_eq!(target.path.as_ref(), Some(&target_file));
     assert_eq!(target.location.path, target_file);
     assert!(matches!(target.origin, TargetOrigin::Implicit { .. }));
@@ -1001,4 +1043,26 @@ fn ruby_like_packet_lines_are_diagnosed_at_their_source() {
             (index + 2, 3)
         );
     }
+}
+
+#[test]
+fn item_modifiers_without_an_item_report_their_locations() {
+    let source = "  UNITS Volts V\nTELEMETRY INST STATUS BIG_ENDIAN\n  STATE ON 1\n  MINIMUM_VALUE 0\n  APPEND_ITEM VALUE 8 UINT\n  UNITS Volts V\n";
+    let result = parse_packet_file_resolved("orphan-modifiers.txt", source, "INST");
+    for (line, keyword) in [(1, "UNITS"), (3, "STATE"), (4, "MINIMUM_VALUE")] {
+        let diagnostic = result
+            .diagnostics
+            .iter()
+            .find(|diagnostic| {
+                diagnostic.location.line == line
+                    && diagnostic
+                        .message
+                        .contains(&format!("{keyword} has no current item"))
+            })
+            .unwrap_or_else(|| panic!("{keyword}: {:?}", result.diagnostics));
+        assert_eq!(diagnostic.location.path, Path::new("orphan-modifiers.txt"));
+        assert_eq!(diagnostic.location.column, 3);
+    }
+    assert_eq!(result.diagnostics.len(), 3);
+    assert!(result.packets[0].items[0].units.is_some());
 }

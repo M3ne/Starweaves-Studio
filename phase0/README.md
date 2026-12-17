@@ -41,6 +41,8 @@ normalization and repeated declarations; project snapshots include groups
 loaded by Ruby for each fixture.
 The `phase0/system-meta.rb` cases capture the Ruby fallback for missing or
 invalid metadata telemetry, command conflicts, and selected overrides.
+The `phase0/packet-diagnostics.rb` cases capture malformed packet errors and
+Ruby's duplicate-item behavior.
 
 The generated packet log uses hostname `phase0` and fixed packet timestamps,
 so the binary fixture and SHA-256 can be reproduced.

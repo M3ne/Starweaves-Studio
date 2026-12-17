@@ -1846,6 +1846,95 @@ pub fn parse_packet_file_resolved(
     result
 }
 
+fn discover_packet_files(
+    directory: &Path,
+    files: &mut Vec<PathBuf>,
+    diagnostics: &mut Vec<Diagnostic>,
+    optional: bool,
+) {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(exception) if optional && exception.kind() == std::io::ErrorKind::NotFound => return,
+        Err(exception) => {
+            diagnostics.push(diagnostic(
+                format!("cannot discover packet definitions: {exception}"),
+                SourceLocation {
+                    path: directory.to_path_buf(),
+                    line: 1,
+                    column: 1,
+                },
+            ));
+            return;
+        }
+    };
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(exception) => {
+                diagnostics.push(diagnostic(
+                    format!("cannot discover packet definition: {exception}"),
+                    SourceLocation {
+                        path: directory.to_path_buf(),
+                        line: 1,
+                        column: 1,
+                    },
+                ));
+                continue;
+            }
+        };
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(exception) => {
+                diagnostics.push(diagnostic(
+                    format!("cannot inspect packet definition: {exception}"),
+                    SourceLocation {
+                        path,
+                        line: 1,
+                        column: 1,
+                    },
+                ));
+                continue;
+            }
+        };
+        let is_file = if file_type.is_symlink() {
+            match fs::metadata(&path) {
+                Ok(metadata) => metadata.is_file(),
+                Err(exception) => {
+                    diagnostics.push(diagnostic(
+                        format!("cannot inspect packet definition: {exception}"),
+                        SourceLocation {
+                            path,
+                            line: 1,
+                            column: 1,
+                        },
+                    ));
+                    continue;
+                }
+            }
+        } else {
+            file_type.is_file()
+        };
+        if file_type.is_dir() {
+            discover_packet_files(&path, files, diagnostics, false);
+        } else if is_file
+            && match path.extension().and_then(|extension| extension.to_str()) {
+                Some("txt") => !path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with('_') || name == "limits_groups.txt"),
+                Some("xtce") => true,
+                _ => false,
+            }
+        {
+            files.push(path);
+        }
+    }
+}
+
 pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
     let loaded = load_project(root);
     let mut diagnostics = loaded.diagnostics;
@@ -1885,54 +1974,40 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
         );
 
         if packet_files.is_empty() {
-            match fs::read_dir(&cmd_tlm_directory) {
-                Ok(entries) => {
-                    let mut defaults = Vec::new();
-                    for entry in entries {
-                        match entry {
-                            Ok(entry) => {
-                                let path = entry.path();
-                                if path.extension().and_then(|extension| extension.to_str())
-                                    == Some("txt")
-                                    && !path
-                                        .file_name()
-                                        .and_then(|file_name| file_name.to_str())
-                                        .is_some_and(|file_name| {
-                                            file_name.starts_with('_')
-                                                || file_name == "limits_groups.txt"
-                                        })
-                                {
-                                    defaults.push(path);
-                                }
-                            }
-                            Err(exception) => diagnostics.push(diagnostic(
-                                format!("cannot discover packet definition: {exception}"),
-                                SourceLocation {
-                                    path: cmd_tlm_directory.clone(),
-                                    line: 1,
-                                    column: 1,
-                                },
-                            )),
-                        }
-                    }
-                    defaults.sort();
-                    packet_files.extend(defaults);
-                }
-                Err(exception) if exception.kind() == std::io::ErrorKind::NotFound => {}
-                Err(exception) => diagnostics.push(diagnostic(
-                    format!("cannot discover packet definitions: {exception}"),
-                    SourceLocation {
-                        path: cmd_tlm_directory.clone(),
-                        line: 1,
-                        column: 1,
-                    },
-                )),
-            }
+            discover_packet_files(
+                &cmd_tlm_directory,
+                &mut packet_files,
+                &mut diagnostics,
+                true,
+            );
+            packet_files.sort();
         }
 
         let mut target_packets = Vec::new();
         let mut target_overrides = Vec::new();
         for packet_file in packet_files {
+            if packet_file
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("xtce"))
+            {
+                let message = match fs::File::open(&packet_file) {
+                    Ok(_) => "XTCE packet definitions are not supported".to_string(),
+                    Err(exception) => format!(
+                        "cannot read packet definition '{}': {exception}",
+                        packet_file.display()
+                    ),
+                };
+                diagnostics.push(diagnostic(
+                    message,
+                    SourceLocation {
+                        path: packet_file,
+                        line: 1,
+                        column: 1,
+                    },
+                ));
+                continue;
+            }
             match fs::read_to_string(&packet_file) {
                 Ok(source) => {
                     let mut result = parse_packet_file_resolved(&packet_file, &source, name);
@@ -2675,6 +2750,28 @@ fn parse_packet_document(
             {
                 result.diagnostics.push(diagnostic(
                     "LIMITS_RESPONSE has no current item",
+                    statement.location,
+                ));
+            }
+            keyword
+                if is_modifier(keyword)
+                    && !matches!(
+                        keyword,
+                        "META"
+                            | "DESCRIPTION"
+                            | "GENERIC_READ_CONVERSION_START"
+                            | "GENERIC_READ_CONVERSION_END"
+                            | "GENERIC_WRITE_CONVERSION_START"
+                            | "GENERIC_WRITE_CONVERSION_END"
+                    )
+                    && result
+                        .packets
+                        .last()
+                        .and_then(|packet| packet.items.last())
+                        .is_none() =>
+            {
+                result.diagnostics.push(diagnostic(
+                    format!("{keyword} has no current item"),
                     statement.location,
                 ));
             }
@@ -3818,6 +3915,67 @@ mod tests {
         assert!(result.diagnostics[0]
             .message
             .contains("no preceding MACRO_APPEND_START"));
+    }
+
+    #[test]
+    fn packet_diagnostics_compare_with_ruby_cases() {
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../corpus/golden/packet_diagnostic_cases.json"
+        ))
+        .expect("Ruby packet diagnostic cases");
+        assert_eq!(cases.len(), 8);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let source = case["source"].as_str().unwrap();
+            let mut parsed = parse_packet_file("invalid.txt", source);
+            apply_packet_overrides(
+                &mut parsed.packets,
+                parsed.overrides,
+                &mut parsed.diagnostics,
+            );
+            if name == "duplicate_item" {
+                assert!(case["error"].is_null());
+                assert!(parsed
+                    .diagnostics
+                    .iter()
+                    .any(|entry| entry.message.contains("duplicate item")));
+                continue;
+            }
+            assert_eq!(
+                case["error"]["class"], "Cosmos::ConfigParser::Error",
+                "{name}"
+            );
+            let line = case["error"]["line"].as_u64().unwrap() as usize;
+            let expected = match name {
+                "unknown_keyword" => "unknown packet keyword",
+                "missing_item_arguments" => "item is missing a bit size",
+                "invalid_bit_size" => "not a valid non-negative integer",
+                "invalid_data_type" => "unknown packet data type",
+                "modifier_without_item" => "UNITS has no current item",
+                "missing_packet_arguments" => "packet declaration requires",
+                "unknown_override_packet" => "override references unknown packet",
+                _ => panic!("unexpected case: {name}"),
+            };
+            let diagnostic = parsed
+                .diagnostics
+                .iter()
+                .find(|diagnostic| {
+                    diagnostic.location.line == line && diagnostic.message.contains(expected)
+                })
+                .unwrap_or_else(|| panic!("{name}: {:?}", parsed.diagnostics));
+            assert_eq!(diagnostic.severity, DiagnosticSeverity::Error);
+            assert_eq!(diagnostic.location.path, Path::new("invalid.txt"));
+            let source_line = source.lines().nth(line - 1).unwrap();
+            assert_eq!(
+                diagnostic.location.column,
+                source_line
+                    .chars()
+                    .take_while(|character| character.is_whitespace())
+                    .count()
+                    + 1,
+                "{name}"
+            );
+        }
     }
 
     #[test]

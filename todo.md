@@ -23,7 +23,9 @@
 - [x] Verify inline ERB and rejected-constraint-modifier diagnostic locations.
 - [x] Audit project-loading, limits-group, modifier and empty-loop diagnostic locations.
 - [x] Diagnose ignored Ruby-like lines, unsupported configuration ERB and target discovery failures.
+- [x] Discover nested packet definitions and report unsupported XTCE files.
+- [x] Compare representative packet diagnostics and locations against Ruby.
 - [] Source-location audit: verify remaining malformed-input and unsupported-template diagnostics.
 - [x] Generated objects and overrides: cover SYSTEM META fallbacks.
 - [x] Create implicit SYSTEM target and load its available configuration and packet files.
-- [] Remaining configuration differences: expand fixture comparisons and document unsupported templates.
+- [] Remaining configuration differences: duplicate-item replacement, limits-group discovery, XTCE, fixture comparisons and unsupported templates.

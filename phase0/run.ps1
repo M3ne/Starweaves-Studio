@@ -50,6 +50,19 @@ try {
         (($metaSnapshot -join "`n") + "`n"),
         (New-Object System.Text.UTF8Encoding($false))
     )
+    $diagnosticSnapshot = docker run --rm --entrypoint ruby $image /phase0/packet-diagnostics.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate packet diagnostic cases"
+    }
+    $diagnosticCases = $diagnosticSnapshot | ConvertFrom-Json
+    if (@($diagnosticCases).Count -ne 8) {
+        throw "Invalid packet diagnostic cases"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "packet_diagnostic_cases.json"),
+        (($diagnosticSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
 }
 finally {
     Pop-Location

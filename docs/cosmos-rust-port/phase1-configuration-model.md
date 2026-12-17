@@ -25,8 +25,10 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   loaded from its directory. Like Ruby, a target directory can exist without
   `target.txt`; `TargetConfig.path` is then `None` and `directory` still
   identifies its files. `TargetOrigin::Implicit` identifies implicit targets.
-  Automatic packet discovery currently scans only the immediate `cmd_tlm`
-  directory, unlike Ruby's recursive discovery.
+  When no packet files are explicitly listed, `.txt` packet definitions are
+  discovered recursively and sorted, excluding partials from automatic loading.
+  Directory symlinks are not traversed. Discovered or explicitly listed XTCE
+  files produce an unsupported-format diagnostic rather than being ignored.
 - Diagnostics identify the source path, line and column. Keyword recognition
   and selected argument counts are validated, but recognition does not mean
   every tool's semantics or context-dependent arity are implemented. Unsupported
@@ -114,6 +116,11 @@ modifiers and errors following template substitutions. They do not
 exhaustively verify every malformed input or compare all diagnostics with Ruby.
 Unreadable target discovery reports the `AUTO_DECLARE_TARGETS` statement;
 packet-directory discovery errors report the affected directory.
+Seven pinned Ruby packet-diagnostic cases compare rejection and error line;
+Rust also checks the source column. An eighth records that Ruby accepts a
+duplicate item and replaces its definition, while Rust reports an error.
+Diagnostic messages, arbitrary ERB behavior, and every malformed declaration
+are not yet compared.
 
 ## Verification
 

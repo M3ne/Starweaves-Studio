@@ -59,6 +59,10 @@ manifest. For example, a command adapter can accept
 `SYSTEM META` fallback, invalid definitions, overrides, and reserved items.
 `phase0/system-meta.rb` regenerates these cases using the pinned baseline.
 
+`golden/packet_diagnostic_cases.json` records eight Ruby packet diagnostic
+cases, including the duplicate-item behavior that currently differs in Rust.
+`phase0/packet-diagnostics.rb` regenerates the snapshot.
+
 Run `powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1` from Windows
 PowerShell to rebuild the Docker baseline, regenerate every artifact, and
 refresh the source inventory.
