@@ -30,7 +30,13 @@ support target-name/local interpolation, partial renders, and numeric loops;
 arbitrary Ruby ERB is not evaluated. The tests also load target-scoped tool
 configurations and preserve generic Ruby conversion bodies as source-located
 data; the Rust loader does not execute those bodies. Configuration target sets
-and selected packet/item metadata are checked against Ruby-generated records. Run
+and selected packet/item metadata are checked against Ruby-generated records.
+The packet-model snapshots cover both fixtures, comparing packet membership,
+descriptions, byte order, lengths, and item layout, identifiers, required flags,
+states, units, and formats.
+These snapshot fields currently match for both fixtures, including generated
+SYSTEM META and telemetry time/count items. The snapshots do not yet compare
+every model field or malformed-input diagnostic. Run
 `cargo test --workspace --all-targets` to execute them. Run
 `python scripts/differential-harness.py --help` for the Ruby-versus-Rust
 comparison interface. Each command must be a shell template containing

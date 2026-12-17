@@ -39,6 +39,7 @@ implementation.
 4. [VSCode-style workbench](04-vscode-ui.md)
 5. [Validation and risk controls](05-validation-and-risk.md)
 6. [Phase 0 baseline](phase0-baseline.md)
+7. [Phase 1 configuration and model status](phase1-configuration-model.md)
 
 ## Guiding decisions
 

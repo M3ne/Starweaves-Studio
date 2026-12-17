@@ -38,6 +38,13 @@ pub enum ItemKind {
     ArrayParameter,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelOrigin {
+    Source,
+    ReservedTelemetryItem,
+    SystemMetaCommand,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemDefinition {
     pub name: String,
@@ -46,10 +53,12 @@ pub struct ItemDefinition {
     pub bit_size: usize,
     pub data_type: DataType,
     pub kind: ItemKind,
+    pub array_size_bits: Option<i64>,
     pub array_length: Option<i64>,
     pub constraints: ValueConstraints,
-    pub description: String,
+    pub description: Option<String>,
     pub location: SourceLocation,
+    pub origin: ModelOrigin,
     pub source_statements: Vec<cosmos_config::ConfigStatement>,
     pub states: Vec<StateDefinition>,
     pub limits: Vec<LimitSetDefinition>,
@@ -139,10 +148,11 @@ pub struct PacketDefinition {
     pub name: String,
     pub kind: PacketKind,
     pub byte_order: ByteOrder,
-    pub description: String,
+    pub description: Option<String>,
     pub items: Vec<ItemDefinition>,
     pub length_bits: usize,
     pub location: SourceLocation,
+    pub origin: ModelOrigin,
     pub source_statements: Vec<cosmos_config::ConfigStatement>,
     pub processors: Vec<ProcessorDefinition>,
     pub allow_short: bool,
@@ -751,12 +761,25 @@ fn parse_fixed_item(
             .ok_or_else(|| diagnostic("item is missing a data type", statement.location.clone()))?,
         &statement.location,
     )?;
-    let description = statement.arguments.last().cloned().unwrap_or_default();
-    let array_length = if matches!(kind, ItemKind::ArrayItem | ItemKind::ArrayParameter) {
-        Some(parse_array_length(statement, 4, bit_size)?)
+    let array_size_bits = if matches!(kind, ItemKind::ArrayItem | ItemKind::ArrayParameter) {
+        Some(parse_array_size(statement, 4, bit_size)?)
     } else {
         None
     };
+    let array_length = array_size_bits
+        .filter(|size| *size > 0)
+        .map(|size| size / bit_size as i64);
+    let description_index = match statement.keyword.as_str() {
+        "ID_ITEM" | "ARRAY_ITEM" | "ARRAY_PARAMETER" => 5,
+        "PARAMETER" | "ID_PARAMETER"
+            if matches!(data_type, DataType::Uint | DataType::Int | DataType::Float) =>
+        {
+            7
+        }
+        "PARAMETER" | "ID_PARAMETER" => 5,
+        _ => 4,
+    };
+    let description = statement.arguments.get(description_index).cloned();
     let constraints = match statement.keyword.as_str() {
         "PARAMETER" | "ID_PARAMETER" => value_constraints(statement, 4, data_type),
         _ => ValueConstraints::default(),
@@ -793,10 +816,12 @@ fn parse_fixed_item(
         bit_size,
         data_type,
         kind,
+        array_size_bits,
         array_length,
         constraints,
         description,
         location: statement.location.clone(),
+        origin: ModelOrigin::Source,
         source_statements: vec![statement.clone()],
         states: Vec::new(),
         limits: Vec::new(),
@@ -835,12 +860,25 @@ fn parse_append_item(
             .ok_or_else(|| diagnostic("item is missing a data type", statement.location.clone()))?,
         &statement.location,
     )?;
-    let description = statement.arguments.last().cloned().unwrap_or_default();
-    let array_length = if matches!(kind, ItemKind::ArrayItem | ItemKind::ArrayParameter) {
-        Some(parse_array_length(statement, 3, bit_size)?)
+    let array_size_bits = if matches!(kind, ItemKind::ArrayItem | ItemKind::ArrayParameter) {
+        Some(parse_array_size(statement, 3, bit_size)?)
     } else {
         None
     };
+    let array_length = array_size_bits
+        .filter(|size| *size > 0)
+        .map(|size| size / bit_size as i64);
+    let description_index = match statement.keyword.as_str() {
+        "APPEND_ID_ITEM" | "APPEND_ARRAY_ITEM" | "APPEND_ARRAY_PARAMETER" => 4,
+        "APPEND_PARAMETER" | "APPEND_ID_PARAMETER"
+            if matches!(data_type, DataType::Uint | DataType::Int | DataType::Float) =>
+        {
+            6
+        }
+        "APPEND_PARAMETER" | "APPEND_ID_PARAMETER" => 4,
+        _ => 3,
+    };
+    let description = statement.arguments.get(description_index).cloned();
     let constraints = match statement.keyword.as_str() {
         "APPEND_PARAMETER" | "APPEND_ID_PARAMETER" => value_constraints(statement, 3, data_type),
         _ => ValueConstraints::default(),
@@ -877,10 +915,12 @@ fn parse_append_item(
         bit_size,
         data_type,
         kind,
+        array_size_bits,
         array_length,
         constraints,
         description,
         location: statement.location.clone(),
+        origin: ModelOrigin::Source,
         source_statements: vec![statement.clone()],
         states: Vec::new(),
         limits: Vec::new(),
@@ -895,7 +935,7 @@ fn parse_append_item(
     })
 }
 
-fn parse_array_length(
+fn parse_array_size(
     statement: &cosmos_config::ConfigStatement,
     total_bits_index: usize,
     item_bit_size: usize,
@@ -921,7 +961,7 @@ fn parse_array_length(
             statement.location.clone(),
         ));
     }
-    Ok(total_bits.div_euclid(item_bit_size))
+    Ok(total_bits)
 }
 
 fn value_constraints(
@@ -964,7 +1004,8 @@ fn parse_item_metadata(
     packet_kind: PacketKind,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    for statement in item.source_statements.iter().skip(1) {
+    let declaration_count = usize::from(item.origin != ModelOrigin::ReservedTelemetryItem);
+    for statement in item.source_statements.iter().skip(declaration_count) {
         let invalid = |message: String| diagnostic(message, statement.location.clone());
         match statement.keyword.as_str() {
             "STATE" => {
@@ -1069,7 +1110,7 @@ fn parse_item_metadata(
                     diagnostics.push(invalid("DESCRIPTION requires one value".to_string()));
                     continue;
                 }
-                item.description = statement.arguments[0].clone();
+                item.description = Some(statement.arguments[0].clone());
             }
             "META" => {
                 if statement.arguments.is_empty() {
@@ -1262,10 +1303,26 @@ fn validate_constraints(item: &ItemDefinition) -> Result<(), String> {
 }
 
 fn storage_size(item: &ItemDefinition) -> usize {
-    match item.array_length {
-        Some(count) if count > 0 => item.bit_size.saturating_mul(count as usize),
-        _ => item.bit_size,
+    match item.array_size_bits {
+        Some(size) if size > 0 => size as usize,
+        Some(_) => 0,
+        None => item.bit_size,
     }
+}
+
+fn update_packet_length(packet: &mut PacketDefinition) -> Option<()> {
+    let mut positive = 0usize;
+    let mut negative = 0usize;
+    for item in &packet.items {
+        if item.bit_offset < 0 {
+            negative = negative.max(usize::try_from(item.bit_offset.unsigned_abs()).ok()?);
+        } else {
+            let offset = usize::try_from(item.bit_offset).ok()?;
+            positive = positive.max(offset.checked_add(storage_size(item))?);
+        }
+    }
+    packet.length_bits = positive.checked_add(negative)?;
+    Some(())
 }
 
 fn expand_macro_append(
@@ -1520,7 +1577,13 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
         );
     }
 
+    for packet in &mut all_packets {
+        if packet.kind == PacketKind::Telemetry {
+            add_reserved_telemetry_items(packet);
+        }
+    }
     apply_packet_overrides(&mut all_packets, all_overrides, &mut diagnostics);
+    add_system_meta_command(&mut all_packets, &mut diagnostics);
     for (name, target) in &mut target_models {
         target.packets = all_packets
             .iter()
@@ -1540,6 +1603,119 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
         }),
         diagnostics,
     }
+}
+
+fn add_reserved_telemetry_items(packet: &mut PacketDefinition) {
+    let reserved = [
+        (
+            "PACKET_TIMESECONDS",
+            "COSMOS Packet Time (UTC, Floating point, Unix epoch)",
+            Some("%0.6f"),
+            "PacketTimeSecondsConversion",
+        ),
+        (
+            "PACKET_TIMEFORMATTED",
+            "COSMOS Packet Time (Local time zone, Formatted string)",
+            None,
+            "PacketTimeFormattedConversion",
+        ),
+        (
+            "RECEIVED_TIMESECONDS",
+            "COSMOS Received Time (UTC, Floating point, Unix epoch)",
+            Some("%0.6f"),
+            "ReceivedTimeSecondsConversion",
+        ),
+        (
+            "RECEIVED_TIMEFORMATTED",
+            "COSMOS Received Time (Local time zone, Formatted string)",
+            None,
+            "ReceivedTimeFormattedConversion",
+        ),
+        (
+            "RECEIVED_COUNT",
+            "COSMOS packet received count",
+            None,
+            "ReceivedCountConversion",
+        ),
+    ];
+    let mut items = Vec::new();
+    for (name, description, format, conversion) in reserved {
+        if packet.items.iter().any(|item| item.name == name) {
+            continue;
+        }
+        items.push(ItemDefinition {
+            name: name.to_string(),
+            id_value: None,
+            bit_offset: 0,
+            bit_size: 0,
+            data_type: DataType::Derived,
+            kind: ItemKind::Item,
+            array_size_bits: None,
+            array_length: None,
+            constraints: ValueConstraints::default(),
+            description: Some(description.to_string()),
+            location: packet.location.clone(),
+            origin: ModelOrigin::ReservedTelemetryItem,
+            source_statements: Vec::new(),
+            states: Vec::new(),
+            limits: Vec::new(),
+            conversions: vec![ConversionDefinition::NamedRead {
+                name: conversion.to_string(),
+                arguments: Vec::new(),
+                location: packet.location.clone(),
+            }],
+            generic_conversions: Vec::new(),
+            metadata: HashMap::new(),
+            units: None,
+            format_string: format.map(str::to_string),
+            required: false,
+            overflow: None,
+            overlap: false,
+        });
+    }
+    items.append(&mut packet.items);
+    packet.items = items;
+}
+
+fn add_system_meta_command(packets: &mut Vec<PacketDefinition>, diagnostics: &mut Vec<Diagnostic>) {
+    let Some(telemetry) = packets.iter().find(|packet| {
+        packet.kind == PacketKind::Telemetry && packet.target == "SYSTEM" && packet.name == "META"
+    }) else {
+        return;
+    };
+    if let Some(command) = packets.iter().find(|packet| {
+        packet.kind == PacketKind::Command && packet.target == "SYSTEM" && packet.name == "META"
+    }) {
+        diagnostics.push(diagnostic(
+            "COMMAND SYSTEM META is reserved for the generated command",
+            command.location.clone(),
+        ));
+        return;
+    }
+    let mut command = telemetry.clone();
+    command.kind = PacketKind::Command;
+    command.description = None;
+    command.origin = ModelOrigin::SystemMetaCommand;
+    command.byte_order = ByteOrder::BigEndian;
+    command.source_statements.clear();
+    command.processors.clear();
+    command.metadata.clear();
+    command.allow_short = false;
+    command.disabled = true;
+    command.disable_messages = false;
+    command.hidden = false;
+    command.hazardous_description = None;
+    command
+        .items
+        .retain(|item| item.origin != ModelOrigin::ReservedTelemetryItem);
+    for item in &mut command.items {
+        item.kind = match item.kind {
+            ItemKind::ArrayItem => ItemKind::ArrayParameter,
+            ItemKind::Item => ItemKind::Parameter,
+            kind => kind,
+        };
+    }
+    packets.push(command);
 }
 
 fn load_limits_groups(
@@ -1897,10 +2073,11 @@ fn parse_packet_document(
                     name: name.unwrap().clone(),
                     kind,
                     byte_order,
-                    description: description.cloned().unwrap_or_default(),
+                    description: description.cloned(),
                     items: Vec::new(),
                     length_bits: 0,
                     location: statement.location.clone(),
+                    origin: ModelOrigin::Source,
                     source_statements: vec![statement],
                     processors: Vec::new(),
                     allow_short: false,
@@ -1967,11 +2144,13 @@ fn parse_packet_document(
                 };
                 match parse_fixed_item(&statement, kind, data_type_index) {
                     Ok(item) => {
-                        let end = item.bit_offset + storage_size(&item) as i64;
-                        if end > 0 {
-                            packet.length_bits = packet.length_bits.max(end as usize);
-                        }
                         packet.items.push(item);
+                        if update_packet_length(packet).is_none() {
+                            result.diagnostics.push(diagnostic(
+                                "packet length exceeds the supported range",
+                                statement.location.clone(),
+                            ));
+                        }
                     }
                     Err(value) => result.diagnostics.push(value),
                 }
@@ -1995,8 +2174,13 @@ fn parse_packet_document(
                 };
                 match parse_append_item(&statement, kind, 2, packet.length_bits) {
                     Ok(item) => {
-                        packet.length_bits = packet.length_bits.saturating_add(storage_size(&item));
                         packet.items.push(item);
+                        if update_packet_length(packet).is_none() {
+                            result.diagnostics.push(diagnostic(
+                                "packet length exceeds the supported range",
+                                statement.location.clone(),
+                            ));
+                        }
                     }
                     Err(value) => result.diagnostics.push(value),
                 }
@@ -2011,8 +2195,13 @@ fn parse_packet_document(
                 };
                 match parse_append_item(&statement, ItemKind::ArrayItem, 2, packet.length_bits) {
                     Ok(item) => {
-                        packet.length_bits = packet.length_bits.saturating_add(storage_size(&item));
                         packet.items.push(item);
+                        if update_packet_length(packet).is_none() {
+                            result.diagnostics.push(diagnostic(
+                                "packet length exceeds the supported range",
+                                statement.location.clone(),
+                            ));
+                        }
                     }
                     Err(value) => result.diagnostics.push(value),
                 }
@@ -2296,11 +2485,13 @@ fn apply_packet_overrides(
     }
     for packet in packets {
         for item in &mut packet.items {
-            item.states.clear();
-            item.limits.clear();
-            item.conversions.clear();
-            item.units = None;
-            item.format_string = None;
+            if item.origin != ModelOrigin::ReservedTelemetryItem {
+                item.states.clear();
+                item.limits.clear();
+                item.conversions.clear();
+                item.units = None;
+                item.format_string = None;
+            }
             parse_item_metadata(item, packet.kind, diagnostics);
         }
     }
@@ -2371,7 +2562,7 @@ mod tests {
         assert_eq!(item.constraints.minimum.as_deref(), Some("0"));
         assert_eq!(item.constraints.maximum.as_deref(), Some("100"));
         assert_eq!(item.constraints.default_value.as_deref(), Some("5"));
-        assert_eq!(item.description, "Updated value");
+        assert_eq!(item.description.as_deref(), Some("Updated value"));
         assert!(item.required);
         assert_eq!(item.overflow.as_deref(), Some("ERROR_ALLOW_HEX"));
         assert_eq!(
@@ -2422,7 +2613,42 @@ mod tests {
         assert_eq!(result.packets[0].items[1].array_length, Some(2));
         assert_eq!(result.packets[0].length_bits, 64);
         assert_eq!(result.packets[1].items[0].array_length, Some(4));
-        assert_eq!(result.packets[1].items[1].array_length, Some(-1));
+        assert_eq!(result.packets[1].items[1].array_size_bits, Some(-8));
+        assert_eq!(result.packets[1].items[1].array_length, None);
+    }
+
+    #[test]
+    fn computes_dynamic_array_and_trailing_item_minimum_length() {
+        let result = parse_packet_file(
+            "dynamic.txt",
+            "COMMAND INST DYNAMIC BIG_ENDIAN\n\
+             PARAMETER HEADER 0 64 UINT MIN MAX 0\n\
+             ARRAY_PARAMETER DATA 64 32 UINT -8\n\
+             PARAMETER CRC -8 8 UINT MIN MAX 0\n",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        let packet = &result.packets[0];
+        assert_eq!(packet.length_bits, 72);
+        assert_eq!(packet.items[1].array_size_bits, Some(-8));
+        assert_eq!(packet.items[1].array_length, None);
+        assert!(packet.items.iter().all(|item| item.description.is_none()));
+    }
+
+    #[test]
+    fn reports_conflicting_system_meta_command() {
+        let mut result = parse_packet_file(
+            "meta.txt",
+            "TELEMETRY SYSTEM META BIG_ENDIAN\n\
+             APPEND_ITEM PKTID 8 UINT\n\
+             COMMAND SYSTEM META BIG_ENDIAN\n\
+             APPEND_PARAMETER PKTID 8 UINT 0 255 1\n",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        add_system_meta_command(&mut result.packets, &mut result.diagnostics);
+        assert_eq!(result.packets.len(), 2);
+        assert_eq!(result.diagnostics.len(), 1);
+        assert!(result.diagnostics[0].message.contains("reserved"));
+        assert_eq!(result.diagnostics[0].location.line, 3);
     }
 
     #[test]
@@ -2691,6 +2917,22 @@ mod tests {
             .packets
             .iter()
             .any(|packet| packet.target == "SYSTEM" && packet.name == "META"));
+        let system_meta_command = install_project
+            .packets
+            .iter()
+            .find(|packet| {
+                packet.target == "SYSTEM"
+                    && packet.name == "META"
+                    && packet.kind == PacketKind::Command
+            })
+            .expect("generated SYSTEM META command");
+        assert_eq!(system_meta_command.origin, ModelOrigin::SystemMetaCommand);
+        assert!(system_meta_command.disabled);
+        assert!(system_meta_command.source_statements.is_empty());
+        assert!(system_meta_command
+            .items
+            .iter()
+            .all(|item| item.origin == ModelOrigin::Source));
 
         let demo = load_project_model(fixture.join("demo"));
         let demo_project = demo.project.expect("demo project should load");
@@ -2742,7 +2984,11 @@ mod tests {
                 .collect()
         );
         for packet in &inst.packets {
-            let ruby_record = format!("[\"{}\",\"{}\"]", packet.name, packet.description);
+            let ruby_record = format!(
+                "[\"{}\",\"{}\"]",
+                packet.name,
+                packet.description.as_deref().expect("packet description")
+            );
             assert!(
                 api_golden.contains(&ruby_record),
                 "{} packet description differs from Ruby API baseline",
@@ -2792,12 +3038,29 @@ mod tests {
             .iter()
             .find(|packet| packet.name == "HEALTH_STATUS")
             .expect("health status packet");
+        let received_time = health_status
+            .items
+            .iter()
+            .find(|item| item.name == "RECEIVED_TIMESECONDS")
+            .expect("generated reserved item");
+        assert_eq!(received_time.origin, ModelOrigin::ReservedTelemetryItem);
+        assert_eq!(received_time.location, health_status.location);
+        assert!(received_time.source_statements.is_empty());
+        assert_eq!(received_time.format_string.as_deref(), Some("%0.6f"));
+        assert!(matches!(
+            &received_time.conversions[..],
+            [ConversionDefinition::NamedRead { name, .. }] if name == "ReceivedTimeSecondsConversion"
+        ));
         for item in health_status
             .items
             .iter()
             .filter(|item| item.states.is_empty())
         {
-            let ruby_record = format!("[\"{}\",null,\"{}\"]", item.name, item.description);
+            let ruby_record = format!(
+                "[\"{}\",null,\"{}\"]",
+                item.name,
+                item.description.as_deref().expect("item description")
+            );
             assert!(
                 api_golden.contains(&ruby_record),
                 "HEALTH_STATUS item {} description differs from Ruby API baseline",

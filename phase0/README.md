@@ -23,5 +23,9 @@ The script:
 5. Copies the artifacts into `corpus/golden` and `corpus/inventory`.
 6. Validates the manifest and fixture paths.
 
+The script also generates `packet_model_demo.jsonl` and
+`packet_model_install.jsonl` from the pinned Ruby models. The Rust acceptance
+test compares the fields recorded in those snapshots.
+
 The generated packet log uses hostname `phase0` and fixed packet timestamps,
 so the binary fixture and SHA-256 can be reproduced.

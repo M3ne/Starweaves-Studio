@@ -21,6 +21,22 @@ try {
         ruby /phase0/generate-baseline.rb install
     docker run --rm -v "${inventoryOutput}:/output" $image `
         ruby /phase0/inventory.rb
+    foreach ($fixture in @("demo", "install")) {
+        $snapshot = docker run --rm --entrypoint ruby $image /phase0/packet-model.rb $fixture
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not generate packet model for $fixture"
+        }
+        $json = $snapshot | ConvertFrom-Json
+        if ($json.fixture -ne $fixture -or -not $json.packets) {
+            throw "Invalid packet model for $fixture"
+        }
+        $path = Join-Path $goldenOutput "packet_model_$fixture.jsonl"
+        [System.IO.File]::WriteAllText(
+            $path,
+            (($snapshot -join "`n") + "`n"),
+            (New-Object System.Text.UTF8Encoding($false))
+        )
+    }
 }
 finally {
     Pop-Location

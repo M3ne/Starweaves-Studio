@@ -1,0 +1,82 @@
+# Phase 1: configuration and model
+
+## Goal and status
+
+Phase 1 loads existing COSMOS projects and builds source-located configuration
+and command/telemetry models. It does not encode commands, decode telemetry, or
+execute conversions; those belong to Phase 2.
+
+The demo and install fixtures load without diagnostics. The recorded packet
+snapshot fields match the pinned COSMOS 4.5.2 Ruby baseline for both fixtures.
+Phase 1 is **not yet complete**: the snapshot does not cover every model field,
+validation rule, or diagnostic, and general Ruby ERB is not supported.
+
+## Modules
+
+### `cosmos-config`
+
+- `parse_document` tokenizes statements, quoted arguments and comments, and
+  retains generic Ruby conversion blocks as source text.
+- `load_project` discovers the system file, targets and aliases, and global
+  and target-local tool configuration. Simple tool `render` partials are
+  expanded with the included file's source location.
+- Diagnostics identify the source path, line and column. Keyword recognition
+  and selected argument counts are validated, but recognition does not mean
+  every tool's semantics or context-dependent arity are implemented.
+
+### `cosmos-model`
+
+- `parse_packet_file` and `parse_packet_file_resolved` parse packet definitions;
+  `load_project_model` loads the project, applies supported overrides and
+  builds target and packet models.
+- Models retain item layout, types, descriptions, constraints, states,
+  limits, conversions, processors, metadata and source statements. Array
+  `array_size_bits` preserves the signed source size; `array_length` is an
+  element count only for positive fixed-size arrays.
+- Packet templates support the fixture's target-name interpolation, numeric
+  loops and simple partial renders. Unsupported template constructs produce
+  diagnostics; arbitrary Ruby is not evaluated.
+- Project loading adds the reserved telemetry time/count items and a command
+  derived from `SYSTEM META` telemetry when present. `ModelOrigin` distinguishes
+  generated objects from source declarations. Their locations point to the
+  originating packet declaration, not a fictional item declaration.
+- Conversion definitions and generic Ruby conversion bodies are represented,
+  not executed. The standalone packet parser returns source-defined packets;
+  generated project entries are added by `load_project_model`.
+
+### Other workspace crates
+
+`cosmos-codec`, `cosmos-transport`, `cosmos-server`, `cosmos-replay`,
+`cosmos-api`, `cosmos-procedures`, and `cosmos-desktop` are currently crate
+boundaries without implementation. They are not Phase 1 deliverables.
+
+## Verification
+
+Run from the repository root:
+
+```powershell
+cargo fmt --all -- --check
+cargo test --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+python scripts/validate-corpus.py
+python -m unittest discover -s scripts -p "test_*.py"
+```
+
+The packet snapshot test compares both fixtures against Ruby-generated packet
+membership, descriptions, byte order, lengths, item layout, states, units and
+formats, plus identifier values and required flags. The corpus README and Phase 0 documentation explain regeneration of
+the pinned baseline; Ruby is a test baseline, not a Rust runtime dependency.
+
+## Remaining work before the Phase 1 gate
+
+1. Compare defaults, constraints, conversions, limits,
+   processors and other model fields with independently generated baselines.
+2. Expand malformed-input and unknown-keyword differential tests, including
+   context-dependent tool syntax and source-located diagnostic behavior.
+3. Validate generated and overridden objects beyond the two fixtures,
+   including missing or invalid `SYSTEM META` telemetry. Current loading does
+   not reproduce every Ruby fallback for that case.
+4. Verify source-location coverage and decide/document support for remaining
+   project template constructs and tool semantics.
+
+Phase 1's exit gate is defined in the [migration roadmap](03-migration-roadmap.md).

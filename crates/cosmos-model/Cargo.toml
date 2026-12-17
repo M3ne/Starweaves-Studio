@@ -11,3 +11,6 @@ path = "src/lib.rs"
 
 [dependencies]
 cosmos-config = { path = "../cosmos-config" }
+
+[dev-dependencies]
+serde_json = "1"
