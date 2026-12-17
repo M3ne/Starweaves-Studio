@@ -17,6 +17,7 @@
 
 # Phase 1
 - [x] Limits groups: compare membership against Ruby.
-- [] Source-location audit: verify every loaded object and diagnostic.
+- [x] Source-location audit: verify fixture objects and representative diagnostics.
+- [] Source-location audit: verify remaining malformed-input and unsupported-template diagnostics.
 - [] Generated objects and overrides: cover SYSTEM META fallbacks.
 - [] Remaining configuration differences: expand fixture comparisons and document unsupported templates.

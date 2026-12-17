@@ -58,6 +58,28 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
 `cosmos-api`, `cosmos-procedures`, and `cosmos-desktop` are currently crate
 boundaries without implementation. They are not Phase 1 deliverables.
 
+## Source locations
+
+Locations use a path and one-based line and character column; tabs count as
+one character rather than their display width. Statements and diagnostics
+point to the relevant source text. For supported packet templates, locations
+refer to the original file, including partials and repeated loop bodies;
+characters inserted by an expression map to the start of that expression.
+Expressions that expand to multiple lines are rejected with a diagnostic.
+
+System, target and tool configurations identify their source file by path.
+Alias declarations retain their own location in the system configuration,
+while an alias target's path identifies the original target file. Generated
+telemetry items and the `SYSTEM META` command use their originating packet's
+location. Units and individual constraint values retain the location of their
+declaration or latest override. Other scalar metadata can be traced through
+the retained source statements rather than separate per-field locations.
+
+The source-location audit checks objects loaded from both fixtures and
+representative alias, partial, loop, override, Unicode-indentation and
+diagnostic cases. It does not exhaustively verify every malformed input or
+unsupported template diagnostic.
+
 ## Verification
 
 Run from the repository root:
@@ -122,7 +144,8 @@ dependency.
 3. Validate generated and overridden objects beyond the two fixtures,
    including missing or invalid `SYSTEM META` telemetry. Current loading does
    not reproduce every Ruby fallback for that case.
-4. Verify source-location coverage and decide/document support for remaining
-   project template constructs and tool semantics.
+4. Extend source-location checks to remaining malformed and unsupported inputs,
+   and decide/document support for remaining project template constructs and
+   tool semantics.
 
 Phase 1's exit gate is defined in the [migration roadmap](03-migration-roadmap.md).

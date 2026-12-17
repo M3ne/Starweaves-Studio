@@ -50,6 +50,13 @@ pub struct RawConfigBlock {
     pub end_location: Option<SourceLocation>,
 }
 
+fn first_column(line: &str) -> usize {
+    line.chars()
+        .take_while(|character| character.is_whitespace())
+        .count()
+        + 1
+}
+
 pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
     let path = path.as_ref();
     let mut document = ConfigDocument::default();
@@ -63,7 +70,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                 block.end_location = Some(SourceLocation {
                     path: path.to_path_buf(),
                     line: line_number,
-                    column: source_line.len() - source_line.trim_start().len() + 1,
+                    column: first_column(source_line),
                 });
                 document
                     .generic_blocks
@@ -91,7 +98,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                 SourceLocation {
                     path: path.to_path_buf(),
                     line: line_number,
-                    column: line.len() - line.trim_start().len() + 1,
+                    column: first_column(&line),
                 },
             ));
             continue;
@@ -130,7 +137,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
 
         let mut tokens = Vec::new();
         let mut quoted = Vec::new();
-        let mut index = line.len() - trimmed.len();
+        let mut index = first_column(&line) - 1;
         let chars: Vec<char> = line.chars().collect();
 
         while index < chars.len() {
@@ -208,7 +215,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                     location: SourceLocation {
                         path: path.to_path_buf(),
                         line: line_number,
-                        column: line.len() - trimmed.len() + 1,
+                        column: first_column(&line),
                     },
                     end_location: None,
                 });
@@ -220,7 +227,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                 location: SourceLocation {
                     path: path.to_path_buf(),
                     line: line_number,
-                    column: line.len() - trimmed.len() + 1,
+                    column: first_column(&line),
                 },
             });
         }

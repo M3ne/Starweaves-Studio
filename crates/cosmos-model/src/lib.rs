@@ -76,8 +76,11 @@ pub struct ItemDefinition {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ValueConstraints {
     pub minimum: Option<String>,
+    pub minimum_location: Option<SourceLocation>,
     pub maximum: Option<String>,
+    pub maximum_location: Option<SourceLocation>,
     pub default_value: Option<String>,
+    pub default_value_location: Option<SourceLocation>,
     pub default_value_quoted: bool,
 }
 
@@ -155,6 +158,7 @@ pub struct ProcessorDefinition {
 pub struct Units {
     pub name: String,
     pub abbreviation: String,
+    pub location: SourceLocation,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -232,6 +236,7 @@ pub struct ProjectModelLoad {
 struct ExpandedSource {
     source: String,
     locations: Vec<SourceLocation>,
+    columns: Vec<Vec<usize>>,
 }
 
 #[derive(Clone, Debug)]
@@ -473,14 +478,21 @@ fn replace_erbs(
     line: &str,
     target_name: &str,
     locals: &HashMap<String, i64>,
-) -> Result<String, ()> {
+) -> Result<(String, Vec<usize>), &'static str> {
     let mut output = String::new();
+    let mut columns = Vec::new();
+    let mut source_column = 1;
     let mut remaining = line;
     while let Some(start) = remaining.find("<%=") {
-        output.push_str(&remaining[..start]);
+        let literal = &remaining[..start];
+        output.push_str(literal);
+        for _ in literal.chars() {
+            columns.push(source_column);
+            source_column += 1;
+        }
         let expression_start = start + 3;
         let Some(end) = remaining[expression_start..].find("%>") else {
-            return Err(());
+            return Err("unsupported ERB expression");
         };
         let expression = remaining[expression_start..expression_start + end].trim();
         let value = if expression == "@target_name" {
@@ -488,13 +500,24 @@ fn replace_erbs(
         } else if let Some(value) = locals.get(expression) {
             value.to_string()
         } else {
-            return Err(());
+            return Err("unsupported ERB expression");
         };
+        if value.contains('\n') {
+            return Err("ERB expression expands to multiple lines");
+        }
         output.push_str(&value);
-        remaining = &remaining[expression_start + end + 2..];
+        columns.extend(std::iter::repeat(source_column).take(value.chars().count()));
+        let expression_end = expression_start + end + 2;
+        source_column += remaining[start..expression_end].chars().count();
+        remaining = &remaining[expression_end..];
     }
     output.push_str(remaining);
-    Ok(output)
+    for _ in remaining.chars() {
+        columns.push(source_column);
+        source_column += 1;
+    }
+    columns.push(source_column);
+    Ok((output, columns))
 }
 
 fn find_matching_end(lines: &[&str], start: usize) -> Option<usize> {
@@ -530,12 +553,18 @@ fn expand_lines(
 ) -> TemplateExpansion {
     let mut source = String::new();
     let mut locations = Vec::new();
+    let mut columns = Vec::new();
     let mut diagnostics = Vec::new();
     let mut index = start;
 
     while index < end {
         let line = lines[index];
         let trimmed = line.trim();
+        let column = line
+            .chars()
+            .take_while(|character| character.is_whitespace())
+            .count()
+            + 1;
 
         if let Some((variable, minimum, maximum)) = parse_loop(trimmed) {
             let Some(matching_end) = find_matching_end(lines, index) else {
@@ -544,7 +573,7 @@ fn expand_lines(
                     SourceLocation {
                         path: path.to_path_buf(),
                         line: index + 1,
-                        column: 1,
+                        column,
                     },
                 ));
                 break;
@@ -562,11 +591,9 @@ fn expand_lines(
                     stack,
                 );
                 diagnostics.extend(expansion.diagnostics);
-                if !expansion.source.source.is_empty() {
-                    source.push_str(&expansion.source.source);
-                    source.push('\n');
-                }
+                source.push_str(&expansion.source.source);
                 locations.extend(expansion.source.locations);
+                columns.extend(expansion.source.columns);
             }
             index = matching_end + 1;
             continue;
@@ -588,7 +615,7 @@ fn expand_lines(
                     SourceLocation {
                         path: path.to_path_buf(),
                         line: index + 1,
-                        column: line.len() - trimmed.len() + 1,
+                        column,
                     },
                 ));
                 index += 1;
@@ -606,18 +633,16 @@ fn expand_lines(
                         stack,
                     );
                     diagnostics.extend(expansion.diagnostics);
-                    if !expansion.source.source.is_empty() {
-                        source.push_str(&expansion.source.source);
-                        source.push('\n');
-                    }
+                    source.push_str(&expansion.source.source);
                     locations.extend(expansion.source.locations);
+                    columns.extend(expansion.source.columns);
                 }
                 Err(exception) => diagnostics.push(diagnostic(
                     format!("cannot render '{}': {exception}", partial_path.display()),
                     SourceLocation {
                         path: path.to_path_buf(),
                         line: index + 1,
-                        column: line.len() - trimmed.len() + 1,
+                        column,
                     },
                 )),
             }
@@ -628,21 +653,22 @@ fn expand_lines(
         if trimmed.starts_with("<%") {
             if trimmed.starts_with("<%=") {
                 match replace_erbs(line, target_name, locals) {
-                    Ok(expanded) => {
+                    Ok((expanded, line_columns)) => {
                         source.push_str(&expanded);
                         source.push('\n');
                         locations.push(SourceLocation {
                             path: path.to_path_buf(),
                             line: index + 1,
-                            column: line.len() - trimmed.len() + 1,
+                            column,
                         });
+                        columns.push(line_columns);
                     }
-                    Err(_) => diagnostics.push(diagnostic(
-                        "unsupported ERB expression",
+                    Err(message) => diagnostics.push(diagnostic(
+                        message,
                         SourceLocation {
                             path: path.to_path_buf(),
                             line: index + 1,
-                            column: line.len() - trimmed.len() + 1,
+                            column,
                         },
                     )),
                 }
@@ -652,7 +678,7 @@ fn expand_lines(
                     SourceLocation {
                         path: path.to_path_buf(),
                         line: index + 1,
-                        column: line.len() - trimmed.len() + 1,
+                        column,
                     },
                 ));
             }
@@ -660,15 +686,15 @@ fn expand_lines(
             continue;
         }
 
-        let expanded = match replace_erbs(line, target_name, locals) {
+        let (expanded, line_columns) = match replace_erbs(line, target_name, locals) {
             Ok(expanded) => expanded,
-            Err(_) => {
+            Err(message) => {
                 diagnostics.push(diagnostic(
-                    "unsupported ERB expression",
+                    message,
                     SourceLocation {
                         path: path.to_path_buf(),
                         line: index + 1,
-                        column: line.len() - line.trim_start().len() + 1,
+                        column,
                     },
                 ));
                 index += 1;
@@ -680,15 +706,17 @@ fn expand_lines(
         locations.push(SourceLocation {
             path: path.to_path_buf(),
             line: index + 1,
-            column: line.len() - line.trim_start().len() + 1,
+            column,
         });
+        columns.push(line_columns);
         index += 1;
     }
 
     TemplateExpansion {
         source: ExpandedSource {
-            source: source.trim_end_matches('\n').to_string(),
+            source,
             locations,
+            columns,
         },
         diagnostics,
     }
@@ -716,33 +744,28 @@ fn expand_template(
 }
 
 fn remap_document(document: &mut ConfigDocument, expanded: &ExpandedSource) {
+    let remap = |location: &mut SourceLocation| {
+        let index = location.line.saturating_sub(1);
+        let original = expanded.locations.get(index).expect("expanded source line");
+        let column = expanded
+            .columns
+            .get(index)
+            .and_then(|columns| columns.get(location.column.saturating_sub(1)))
+            .copied()
+            .expect("expanded source column");
+        *location = original.clone();
+        location.column = column;
+    };
     for statement in &mut document.statements {
-        if let Some(location) = expanded
-            .locations
-            .get(statement.location.line.saturating_sub(1))
-        {
-            statement.location = location.clone();
-        }
+        remap(&mut statement.location);
     }
     for diagnostic in &mut document.diagnostics {
-        if let Some(location) = expanded
-            .locations
-            .get(diagnostic.location.line.saturating_sub(1))
-        {
-            diagnostic.location = location.clone();
-        }
+        remap(&mut diagnostic.location);
     }
     for block in &mut document.generic_blocks {
-        if let Some(location) = expanded
-            .locations
-            .get(block.location.line.saturating_sub(1))
-        {
-            block.location = location.clone();
-        }
+        remap(&mut block.location);
         if let Some(end_location) = &mut block.end_location {
-            if let Some(location) = expanded.locations.get(end_location.line.saturating_sub(1)) {
-                *end_location = location.clone();
-            }
+            remap(end_location);
         }
     }
 }
@@ -989,15 +1012,33 @@ fn value_constraints(
     if matches!(data_type, DataType::Uint | DataType::Int | DataType::Float) {
         ValueConstraints {
             minimum: statement.arguments.get(start).cloned(),
+            minimum_location: statement
+                .arguments
+                .get(start)
+                .map(|_| statement.location.clone()),
             maximum: statement.arguments.get(start + 1).cloned(),
+            maximum_location: statement
+                .arguments
+                .get(start + 1)
+                .map(|_| statement.location.clone()),
             default_value: statement.arguments.get(start + 2).cloned(),
+            default_value_location: statement
+                .arguments
+                .get(start + 2)
+                .map(|_| statement.location.clone()),
             default_value_quoted: statement.quoted_arguments.get(start + 2) == Some(&true),
         }
     } else {
         ValueConstraints {
             minimum: None,
+            minimum_location: None,
             maximum: None,
+            maximum_location: None,
             default_value: statement.arguments.get(start).cloned(),
+            default_value_location: statement
+                .arguments
+                .get(start)
+                .map(|_| statement.location.clone()),
             default_value_quoted: statement.quoted_arguments.get(start) == Some(&true),
         }
     }
@@ -1118,6 +1159,7 @@ fn parse_item_metadata(
                 item.units = Some(Units {
                     name: statement.arguments[0].clone(),
                     abbreviation: statement.arguments[1].clone(),
+                    location: statement.location.clone(),
                 });
             }
             "FORMAT_STRING" => {
@@ -1143,10 +1185,17 @@ fn parse_item_metadata(
                 }
                 let value = statement.arguments[0].clone();
                 match statement.keyword.as_str() {
-                    "MINIMUM_VALUE" => item.constraints.minimum = Some(value),
-                    "MAXIMUM_VALUE" => item.constraints.maximum = Some(value),
+                    "MINIMUM_VALUE" => {
+                        item.constraints.minimum = Some(value);
+                        item.constraints.minimum_location = Some(statement.location.clone());
+                    }
+                    "MAXIMUM_VALUE" => {
+                        item.constraints.maximum = Some(value);
+                        item.constraints.maximum_location = Some(statement.location.clone());
+                    }
                     _ => {
                         item.constraints.default_value = Some(value);
+                        item.constraints.default_value_location = Some(statement.location.clone());
                         item.constraints.default_value_quoted =
                             statement.quoted_arguments.first() == Some(&true);
                     }
@@ -3026,6 +3075,55 @@ mod tests {
         assert!(result.diagnostics[0]
             .message
             .contains("PROCESSOR requires a name and class"));
+    }
+
+    #[test]
+    fn constraint_and_units_locations_follow_overrides() {
+        let mut base = parse_packet_file(
+            "base.txt",
+            "COMMAND INST SET BIG_ENDIAN \"Set\"\n\
+             PARAMETER VALUE 0 8 UINT 0 10 5 \"Value\"\n\
+             TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             APPEND_ITEM TEMP 8 UINT \"Temperature\"\n\
+             UNITS CELSIUS C\n",
+        );
+        let overrides = parse_packet_file(
+            "overrides.txt",
+            "SELECT_COMMAND INST SET\n\
+             SELECT_PARAMETER VALUE\n\
+             MINIMUM_VALUE 1\n\
+             DEFAULT_VALUE 7\n\
+             SELECT_TELEMETRY INST STATUS\n\
+             SELECT_ITEM TEMP\n\
+             UNITS KELVIN K\n",
+        );
+        assert!(base.diagnostics.is_empty(), "{:?}", base.diagnostics);
+        assert!(
+            overrides.diagnostics.is_empty(),
+            "{:?}",
+            overrides.diagnostics
+        );
+        apply_packet_overrides(
+            &mut base.packets,
+            overrides.overrides,
+            &mut base.diagnostics,
+        );
+        assert!(base.diagnostics.is_empty(), "{:?}", base.diagnostics);
+        let constraints = &base.packets[0].items[0].constraints;
+        assert_eq!(constraints.minimum_location.as_ref().unwrap().line, 3);
+        assert_eq!(
+            constraints.minimum_location.as_ref().unwrap().path,
+            Path::new("overrides.txt")
+        );
+        assert_eq!(constraints.maximum_location.as_ref().unwrap().line, 2);
+        assert_eq!(
+            constraints.maximum_location.as_ref().unwrap().path,
+            Path::new("base.txt")
+        );
+        assert_eq!(constraints.default_value_location.as_ref().unwrap().line, 4);
+        let units = base.packets[1].items[0].units.as_ref().unwrap();
+        assert_eq!(units.location.path, Path::new("overrides.txt"));
+        assert_eq!(units.location.line, 7);
     }
 
     #[test]
