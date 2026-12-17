@@ -37,6 +37,19 @@ try {
             (New-Object System.Text.UTF8Encoding($false))
         )
     }
+    $metaSnapshot = docker run --rm --entrypoint ruby $image /phase0/system-meta.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate SYSTEM META cases"
+    }
+    $metaCases = $metaSnapshot | ConvertFrom-Json
+    if (@($metaCases).Count -ne 9) {
+        throw "Invalid SYSTEM META cases"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "system_meta_cases.json"),
+        (($metaSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
 }
 finally {
     Pop-Location

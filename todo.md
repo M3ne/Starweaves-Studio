@@ -23,5 +23,5 @@
 - [x] Verify inline ERB and rejected-constraint-modifier diagnostic locations.
 - [x] Audit project-loading, limits-group, modifier and empty-loop diagnostic locations.
 - [] Source-location audit: verify remaining malformed-input and unsupported-template diagnostics.
-- [] Generated objects and overrides: cover SYSTEM META fallbacks.
-- [] Remaining configuration differences: expand fixture comparisons and document unsupported templates.
+- [x] Generated objects and overrides: cover SYSTEM META fallbacks.
+- [] Remaining configuration differences: expand fixture comparisons, implicit SYSTEM target, and unsupported templates.

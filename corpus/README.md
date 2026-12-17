@@ -55,6 +55,10 @@ comparison interface. Each command must be a shell template containing
 manifest. For example, a command adapter can accept
 `--case {case} --fixture {fixture}` and emit normalized output for comparison.
 
+`golden/system_meta_cases.json` records nine Ruby-backed cases for default
+`SYSTEM META` fallback, invalid definitions, overrides, and reserved items.
+`phase0/system-meta.rb` regenerates these cases using the pinned baseline.
+
 Run `powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1` from Windows
 PowerShell to rebuild the Docker baseline, regenerate every artifact, and
 refresh the source inventory.

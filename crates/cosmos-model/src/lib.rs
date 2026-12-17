@@ -42,6 +42,7 @@ pub enum ItemKind {
 pub enum ModelOrigin {
     Source,
     ReservedTelemetryItem,
+    SystemMetaTelemetry,
     SystemMetaCommand,
 }
 
@@ -1961,7 +1962,15 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
         }
     }
     apply_packet_overrides(&mut all_packets, all_overrides, &mut diagnostics);
-    add_system_meta_command(&mut all_packets, &mut diagnostics);
+    setup_system_meta(
+        &mut all_packets,
+        &mut diagnostics,
+        &SourceLocation {
+            path: config.system.path.clone(),
+            line: 1,
+            column: 1,
+        },
+    );
     for (name, target) in &mut target_models {
         target.packets = all_packets
             .iter()
@@ -1983,41 +1992,42 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
     }
 }
 
+const RESERVED_TELEMETRY_ITEMS: [(&str, &str, Option<&str>, &str); 5] = [
+    (
+        "PACKET_TIMESECONDS",
+        "COSMOS Packet Time (UTC, Floating point, Unix epoch)",
+        Some("%0.6f"),
+        "PacketTimeSecondsConversion",
+    ),
+    (
+        "PACKET_TIMEFORMATTED",
+        "COSMOS Packet Time (Local time zone, Formatted string)",
+        None,
+        "PacketTimeFormattedConversion",
+    ),
+    (
+        "RECEIVED_TIMESECONDS",
+        "COSMOS Received Time (UTC, Floating point, Unix epoch)",
+        Some("%0.6f"),
+        "ReceivedTimeSecondsConversion",
+    ),
+    (
+        "RECEIVED_TIMEFORMATTED",
+        "COSMOS Received Time (Local time zone, Formatted string)",
+        None,
+        "ReceivedTimeFormattedConversion",
+    ),
+    (
+        "RECEIVED_COUNT",
+        "COSMOS packet received count",
+        None,
+        "ReceivedCountConversion",
+    ),
+];
+
 fn add_reserved_telemetry_items(packet: &mut PacketDefinition) {
-    let reserved = [
-        (
-            "PACKET_TIMESECONDS",
-            "COSMOS Packet Time (UTC, Floating point, Unix epoch)",
-            Some("%0.6f"),
-            "PacketTimeSecondsConversion",
-        ),
-        (
-            "PACKET_TIMEFORMATTED",
-            "COSMOS Packet Time (Local time zone, Formatted string)",
-            None,
-            "PacketTimeFormattedConversion",
-        ),
-        (
-            "RECEIVED_TIMESECONDS",
-            "COSMOS Received Time (UTC, Floating point, Unix epoch)",
-            Some("%0.6f"),
-            "ReceivedTimeSecondsConversion",
-        ),
-        (
-            "RECEIVED_TIMEFORMATTED",
-            "COSMOS Received Time (Local time zone, Formatted string)",
-            None,
-            "ReceivedTimeFormattedConversion",
-        ),
-        (
-            "RECEIVED_COUNT",
-            "COSMOS packet received count",
-            None,
-            "ReceivedCountConversion",
-        ),
-    ];
     let mut items = Vec::new();
-    for (name, description, format, conversion) in reserved {
+    for (name, description, format, conversion) in RESERVED_TELEMETRY_ITEMS {
         if packet.items.iter().any(|item| item.name == name) {
             continue;
         }
@@ -2056,21 +2066,140 @@ fn add_reserved_telemetry_items(packet: &mut PacketDefinition) {
     packet.items = items;
 }
 
-fn add_system_meta_command(packets: &mut Vec<PacketDefinition>, diagnostics: &mut Vec<Diagnostic>) {
-    let Some(telemetry) = packets.iter().find(|packet| {
-        packet.kind == PacketKind::Telemetry && packet.target == "SYSTEM" && packet.name == "META"
-    }) else {
-        return;
+fn default_system_meta(location: &SourceLocation) -> PacketDefinition {
+    let fields = [
+        ("PKTID", 0, 8, DataType::Uint, "Packet Id"),
+        ("CONFIG", 8, 256, DataType::String, "Configuration Name"),
+        (
+            "COSMOS_VERSION",
+            264,
+            240,
+            DataType::String,
+            "COSMOS Version",
+        ),
+        (
+            "USER_VERSION",
+            504,
+            240,
+            DataType::String,
+            "User Project Version",
+        ),
+        ("RUBY_VERSION", 744, 240, DataType::String, "Ruby Version"),
+    ];
+    let items = fields
+        .into_iter()
+        .map(
+            |(name, bit_offset, bit_size, data_type, description)| ItemDefinition {
+                name: name.to_string(),
+                id_value: (name == "PKTID").then(|| "1".to_string()),
+                bit_offset,
+                bit_size,
+                data_type,
+                kind: ItemKind::Item,
+                array_size_bits: None,
+                array_length: None,
+                constraints: ValueConstraints::default(),
+                description: Some(description.to_string()),
+                location: location.clone(),
+                origin: ModelOrigin::SystemMetaTelemetry,
+                source_statements: Vec::new(),
+                states: Vec::new(),
+                limits: Vec::new(),
+                limits_response: None,
+                conversions: Vec::new(),
+                generic_conversions: Vec::new(),
+                metadata: HashMap::from([("READ_ONLY".to_string(), Vec::new())]),
+                units: None,
+                format_string: None,
+                required: false,
+                overflow: None,
+                overlap: false,
+            },
+        )
+        .collect();
+    let mut packet = PacketDefinition {
+        target: "SYSTEM".to_string(),
+        name: "META".to_string(),
+        kind: PacketKind::Telemetry,
+        byte_order: ByteOrder::BigEndian,
+        description: None,
+        items,
+        length_bits: 984,
+        location: location.clone(),
+        origin: ModelOrigin::SystemMetaTelemetry,
+        source_statements: Vec::new(),
+        processors: Vec::new(),
+        allow_short: false,
+        disabled: false,
+        disable_messages: false,
+        hidden: false,
+        hazardous_description: None,
+        metadata: HashMap::new(),
     };
-    if let Some(command) = packets.iter().find(|packet| {
+    add_reserved_telemetry_items(&mut packet);
+    packet
+}
+
+fn setup_system_meta(
+    packets: &mut Vec<PacketDefinition>,
+    diagnostics: &mut Vec<Diagnostic>,
+    configuration_location: &SourceLocation,
+) {
+    let conflict = packets.iter().find(|packet| {
         packet.kind == PacketKind::Command && packet.target == "SYSTEM" && packet.name == "META"
-    }) {
-        diagnostics.push(diagnostic(
-            "COMMAND SYSTEM META is reserved for the generated command",
+    });
+    let telemetry = packets.iter().find(|packet| {
+        packet.kind == PacketKind::Telemetry && packet.target == "SYSTEM" && packet.name == "META"
+    });
+    let invalid = if let Some(command) = conflict {
+        Some((
+            "COMMAND SYSTEM META is reserved for the generated command".to_string(),
             command.location.clone(),
+        ))
+    } else if let Some(telemetry) = telemetry {
+        [
+            ("PKTID", 0, 8),
+            ("CONFIG", 8, 256),
+            ("COSMOS_VERSION", 264, 240),
+            ("USER_VERSION", 504, 240),
+            ("RUBY_VERSION", 744, 240),
+        ]
+        .into_iter()
+        .find_map(|(name, offset, size)| {
+            match telemetry.items.iter().find(|item| item.name == name) {
+                Some(item) if item.bit_offset == offset && item.bit_size == size => None,
+                Some(item) => Some((
+                    format!("SYSTEM META item '{name}' has an invalid offset or size"),
+                    item.location.clone(),
+                )),
+                None => Some((
+                    format!("SYSTEM META is missing item '{name}'"),
+                    telemetry.location.clone(),
+                )),
+            }
+        })
+    } else {
+        Some((
+            "TELEMETRY SYSTEM META is missing".to_string(),
+            configuration_location.clone(),
+        ))
+    };
+    if let Some((message, location)) = invalid {
+        diagnostics.push(diagnostic(
+            format!("{message}; using default SYSTEM META"),
+            location.clone(),
         ));
-        return;
+        packets.retain(|packet| packet.target != "SYSTEM" || packet.name != "META");
+        packets.push(default_system_meta(&location));
     }
+    let telemetry = packets
+        .iter()
+        .find(|packet| {
+            packet.kind == PacketKind::Telemetry
+                && packet.target == "SYSTEM"
+                && packet.name == "META"
+        })
+        .expect("SYSTEM META telemetry was validated or generated");
     let mut command = telemetry.clone();
     command.kind = PacketKind::Command;
     command.description = None;
@@ -2084,15 +2213,23 @@ fn add_system_meta_command(packets: &mut Vec<PacketDefinition>, diagnostics: &mu
     command.disable_messages = false;
     command.hidden = false;
     command.hazardous_description = None;
-    command
-        .items
-        .retain(|item| item.origin != ModelOrigin::ReservedTelemetryItem);
+    command.items.retain(|item| {
+        !RESERVED_TELEMETRY_ITEMS
+            .iter()
+            .any(|(name, _, _, _)| item.name == *name)
+    });
     for item in &mut command.items {
         item.kind = match item.kind {
             ItemKind::ArrayItem => ItemKind::ArrayParameter,
             ItemKind::Item => ItemKind::Parameter,
             kind => kind,
         };
+    }
+    if update_packet_length(&mut command).is_none() {
+        diagnostics.push(diagnostic(
+            "generated SYSTEM META command length exceeds the supported range",
+            command.location.clone(),
+        ));
     }
     packets.push(command);
 }
@@ -3199,11 +3336,144 @@ mod tests {
              APPEND_PARAMETER PKTID 8 UINT 0 255 1\n",
         );
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
-        add_system_meta_command(&mut result.packets, &mut result.diagnostics);
+        setup_system_meta(
+            &mut result.packets,
+            &mut result.diagnostics,
+            &SourceLocation {
+                path: PathBuf::from("system.txt"),
+                line: 1,
+                column: 1,
+            },
+        );
         assert_eq!(result.packets.len(), 2);
         assert_eq!(result.diagnostics.len(), 1);
         assert!(result.diagnostics[0].message.contains("reserved"));
         assert_eq!(result.diagnostics[0].location.line, 3);
+    }
+
+    #[test]
+    fn system_meta_fallbacks_match_ruby_cases() {
+        use serde_json::{json, Value};
+
+        fn snapshot(packet: &PacketDefinition) -> Value {
+            json!({
+                "description": packet.description,
+                "byte_order": match packet.byte_order {
+                    ByteOrder::BigEndian => "BIG_ENDIAN",
+                    ByteOrder::LittleEndian => "LITTLE_ENDIAN",
+                },
+                "disabled": packet.disabled,
+                "length_bits": packet.length_bits,
+                "items": packet.items.iter().map(|item| json!({
+                    "name": item.name,
+                    "bit_offset": item.bit_offset,
+                    "bit_size": item.bit_size,
+                    "data_type": match item.data_type {
+                        DataType::Uint => "UINT",
+                        DataType::Int => "INT",
+                        DataType::Float => "FLOAT",
+                        DataType::String => "STRING",
+                        DataType::Block => "BLOCK",
+                        DataType::Derived => "DERIVED",
+                    },
+                    "id_value": item.id_value.as_ref().map(|value| value.parse::<i64>().unwrap()),
+                    "description": item.description,
+                    "metadata": item.metadata,
+                })).collect::<Vec<_>>(),
+            })
+        }
+
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../corpus/golden/system_meta_cases.json"
+        ))
+        .expect("Ruby SYSTEM META cases");
+        assert_eq!(cases.len(), 9);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let source = case["source"].as_str().unwrap();
+            let mut parsed = parse_packet_file("meta.txt", source);
+            assert!(
+                parsed.diagnostics.is_empty(),
+                "{name}: {:?}",
+                parsed.diagnostics
+            );
+            for packet in &mut parsed.packets {
+                if packet.kind == PacketKind::Telemetry {
+                    add_reserved_telemetry_items(packet);
+                }
+            }
+            apply_packet_overrides(
+                &mut parsed.packets,
+                parsed.overrides,
+                &mut parsed.diagnostics,
+            );
+            assert!(
+                parsed.diagnostics.is_empty(),
+                "{name}: {:?}",
+                parsed.diagnostics
+            );
+            setup_system_meta(
+                &mut parsed.packets,
+                &mut parsed.diagnostics,
+                &SourceLocation {
+                    path: PathBuf::from("system.txt"),
+                    line: 1,
+                    column: 1,
+                },
+            );
+            let fallback_location = match name {
+                "missing" => Some(("system.txt", 1)),
+                "missing_item" | "override_delete" => Some(("meta.txt", 1)),
+                "wrong_size" => Some(("meta.txt", 2)),
+                "wrong_offset" | "conflicting_command" => {
+                    Some(("meta.txt", if name == "wrong_offset" { 3 } else { 7 }))
+                }
+                "valid_extended" | "explicit_reserved" | "override_description" => None,
+                _ => panic!("unexpected case: {name}"),
+            };
+            if let Some((path, line)) = fallback_location {
+                assert_eq!(
+                    parsed.diagnostics.len(),
+                    1,
+                    "{name}: {:?}",
+                    parsed.diagnostics
+                );
+                assert_eq!(parsed.diagnostics[0].location.path, Path::new(path));
+                assert_eq!(parsed.diagnostics[0].location.line, line);
+            } else {
+                assert!(
+                    parsed.diagnostics.is_empty(),
+                    "{name}: {:?}",
+                    parsed.diagnostics
+                );
+            }
+
+            for (kind, key) in [
+                (PacketKind::Telemetry, "telemetry"),
+                (PacketKind::Command, "command"),
+            ] {
+                let packet = parsed
+                    .packets
+                    .iter()
+                    .find(|packet| {
+                        packet.kind == kind && packet.target == "SYSTEM" && packet.name == "META"
+                    })
+                    .unwrap_or_else(|| panic!("{name}: missing {key}"));
+                assert_eq!(snapshot(packet), case[key], "{name}: {key}");
+                if kind == PacketKind::Telemetry && fallback_location.is_some() {
+                    assert_eq!(packet.origin, ModelOrigin::SystemMetaTelemetry);
+                    assert!(packet.source_statements.is_empty());
+                    assert!(packet.items.iter().all(|item| {
+                        item.location == packet.location
+                            && matches!(
+                                item.origin,
+                                ModelOrigin::SystemMetaTelemetry
+                                    | ModelOrigin::ReservedTelemetryItem
+                            )
+                    }));
+                }
+            }
+        }
     }
 
     #[test]

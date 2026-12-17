@@ -723,9 +723,17 @@ fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
         .join("invalid.txt");
     let tool = root.join("tools").join("example").join("example.txt");
     let partial = tool.with_file_name("_partial.txt");
+    let system_target = root.join("targets").join("SYSTEM").join("target.txt");
+    let system_meta = system_target
+        .parent()
+        .unwrap()
+        .join("cmd_tlm")
+        .join("meta.txt");
     for (path, contents) in [
-            (&system, "DECLARE_TARGET INST\nDECLARE_TARGET ABSENT\n"),
+            (&system, "DECLARE_TARGET INST\nDECLARE_TARGET ABSENT\nDECLARE_TARGET SYSTEM\n"),
             (&target, "COMMANDS missing.txt\nTELEMETRY invalid.txt\n"),
+            (&system_target, "TELEMETRY meta.txt\n"),
+            (&system_meta, "TELEMETRY SYSTEM META BIG_ENDIAN\n  APPEND_ID_ITEM PKTID 16 UINT 1\n"),
             (
                 &packet,
                 "TELEMETRY INST STATUS BIG_ENDIAN\n \u{2003}APPEND_ITEM TEMP bad UINT\n  SELECT_TELEMETRY INST MISSING\n",
@@ -741,6 +749,8 @@ fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
         }
 
     let loaded = load_project_model(&root);
+    fs::write(&system, "DECLARE_TARGET INST\n").expect("remove SYSTEM declaration");
+    let without_system_target = load_project_model(&root);
     fs::remove_dir_all(&root).expect("remove isolated project");
     assert!(loaded.project.is_some());
     for (message, path, line, column) in [
@@ -761,6 +771,7 @@ fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
         ("cannot read configuration file", partial.clone(), 1, 3),
         ("unterminated quoted string", partial.clone(), 2, 9),
         ("unknown tool keyword", partial.clone(), 3, 3),
+        ("invalid offset or size", system_meta.clone(), 2, 3),
     ] {
         let diagnostic = loaded
             .diagnostics
@@ -776,5 +787,40 @@ fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
         if message == "cannot read configuration file" {
             assert!(diagnostic.message.contains("_missing.txt"));
         }
+    }
+    let project = loaded.project.as_ref().unwrap();
+    let system_model = &project.targets["SYSTEM"];
+    let telemetry = system_model
+        .packets
+        .iter()
+        .find(|packet| packet.kind == PacketKind::Telemetry && packet.name == "META")
+        .expect("fallback SYSTEM META telemetry");
+    assert_eq!(telemetry.origin, ModelOrigin::SystemMetaTelemetry);
+    assert_eq!(telemetry.location.path, system_meta);
+    assert_eq!((telemetry.location.line, telemetry.location.column), (2, 3));
+    let command = system_model
+        .packets
+        .iter()
+        .find(|packet| packet.kind == PacketKind::Command && packet.name == "META")
+        .expect("fallback SYSTEM META command");
+    assert_eq!(command.origin, ModelOrigin::SystemMetaCommand);
+    assert_eq!(command.location, telemetry.location);
+    let missing = without_system_target
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic
+                .message
+                .contains("TELEMETRY SYSTEM META is missing")
+        })
+        .expect("missing SYSTEM META diagnostic");
+    assert_eq!(missing.location.path, system);
+    assert_eq!((missing.location.line, missing.location.column), (1, 1));
+    let project = without_system_target.project.unwrap();
+    assert!(!project.targets.contains_key("SYSTEM"));
+    for kind in [PacketKind::Telemetry, PacketKind::Command] {
+        assert!(project.packets.iter().any(|packet| packet.kind == kind
+            && packet.target == "SYSTEM"
+            && packet.name == "META"));
     }
 }

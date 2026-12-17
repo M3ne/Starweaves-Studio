@@ -47,9 +47,11 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   zero-iteration loops is checked without emitting output or reading their
   partials.
 - Project loading adds the reserved telemetry time/count items and a command
-  derived from `SYSTEM META` telemetry when present. `ModelOrigin` distinguishes
-  generated objects from source declarations. Their locations point to the
-  originating packet declaration, not a fictional item declaration.
+  derived from `SYSTEM META` telemetry. If the telemetry is missing, a required
+  item has the wrong offset or size, or a `SYSTEM META` command is declared,
+  loading reports an error and generates Ruby-compatible default telemetry and
+  command models. Overrides are applied before this check. Reserved item names
+  are excluded from the generated command even when explicitly declared.
 - Limits groups from `SYSTEM/cmd_tlm/limits_groups.txt` retain source
   locations. Group and member names are case-normalized, and repeated group
   declarations append members. The Rust loader checks references at load
@@ -81,10 +83,15 @@ project or packet files use the missing path with line and column set to 1.
 System, target and tool configurations identify their source file by path.
 Alias declarations retain their own location in the system configuration,
 while an alias target's path identifies the original target file. Generated
-telemetry items and the `SYSTEM META` command use their originating packet's
-location. Units and individual constraint values retain the location of their
-declaration or latest override. Other scalar metadata can be traced through
-the retained source statements rather than separate per-field locations.
+reserved telemetry items and a command derived from valid `SYSTEM META`
+telemetry use the originating packet's location. Default `SYSTEM META`
+telemetry uses `ModelOrigin::SystemMetaTelemetry` and is anchored to the
+diagnostic location: the conflicting command, invalid item, invalid packet, or
+system configuration file when the telemetry is missing. Its generated command
+uses the same anchor. Units and individual constraint values retain the
+location of their declaration or latest override. Other scalar metadata can be
+traced through the retained source statements rather than separate per-field
+locations.
 
 The source-location audit checks objects loaded from both fixtures and
 diagnostic cases for configuration validation, malformed packets, overrides,
@@ -139,6 +146,14 @@ dedicated `SYSTEM/cmd_tlm/limits_groups.txt`; Ruby also accepts group
 declarations in other packet configuration files. Rust also diagnoses an item
 without a preceding group, which Ruby ignores.
 
+Nine Ruby-backed `SYSTEM META` cases compare packet fields and item layout,
+identifiers, descriptions and metadata for missing or invalid telemetry,
+conflicting commands, extensions, reserved items and overrides. The model
+does not execute Ruby's runtime metadata initialization or populate packet
+buffers. When a project has no `SYSTEM` target, generated packets are present
+in the project packet list, but Ruby's automatic target creation is not yet
+modeled.
+
 Numeric constraint resolution supports Ruby's named integer and float
 constants and `MIN`/`MAX` for supported item widths. Integer comparisons are
 exact within the model's `i128` range; unsupported widths produce diagnostics.
@@ -155,9 +170,8 @@ dependency.
    declaration rules and diagnostics, including threshold ordering.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
-3. Validate generated and overridden objects beyond the two fixtures,
-   including missing or invalid `SYSTEM META` telemetry. Current loading does
-   not reproduce every Ruby fallback for that case.
+3. Expand generated and overridden object comparisons beyond the covered
+   `SYSTEM META` cases, including Ruby's automatic `SYSTEM` target.
 4. Extend source-location checks to remaining malformed and unsupported inputs,
    and decide/document support for remaining project template constructs and
    tool semantics.
