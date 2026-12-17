@@ -43,13 +43,30 @@ def main():
     for artifact in artifacts:
         artifact_id = artifact.get("id", "<unnamed>")
         require(artifact.get("status") in {"pending", "ready"}, f"invalid status for {artifact_id}")
-        require(artifact.get("golden_path"), f"golden path is missing for {artifact_id}")
+        golden_path = artifact.get("golden_path")
+        require(golden_path, f"golden path is missing for {artifact_id}")
+        if artifact.get("status") == "ready":
+            require(
+                (ROOT / "corpus" / golden_path).is_file(),
+                f"ready golden artifact is missing for {artifact_id}: {golden_path}",
+            )
+
+    packet_log = (ROOT / "corpus" / "golden" / "packet_logs" / "phase0.bin")
+    require(packet_log.is_file(), "packet log binary fixture is missing")
 
     platforms = manifest.get("platforms", [])
     require(platforms, "platform definitions are missing")
     for platform in platforms:
         require(platform.get("id"), "platform id is missing")
         require(platform.get("minimum"), "platform minimum is missing")
+
+    differential_cases = manifest.get("differential_cases", [])
+    require(differential_cases, "differential cases are missing")
+    case_ids = {case_item.get("id") for case_item in differential_cases}
+    require(
+        case_ids == {artifact.get("id") for artifact in artifacts},
+        "differential cases must cover every artifact category",
+    )
 
     pending = sum(item.get("status") == "pending" for item in artifacts)
     print(

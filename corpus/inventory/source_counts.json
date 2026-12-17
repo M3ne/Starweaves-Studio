@@ -1,0 +1,25 @@
+{
+  "ruby_source_files": 469,
+  "spec_files": 139,
+  "test_files": 37,
+  "subsystems": {
+    "ccsds": 2,
+    "config": 2,
+    "conversions": 14,
+    "core_ext": 16,
+    "dart": 98,
+    "ext": 0,
+    "gui": 64,
+    "interfaces": 20,
+    "io": 15,
+    "packet_logs": 4,
+    "packets": 21,
+    "processors": 4,
+    "script": 10,
+    "streams": 4,
+    "system": 2,
+    "tools": 171,
+    "utilities": 9,
+    "win32": 3
+  }
+}

@@ -1,0 +1,740 @@
+[
+  {
+    "name": "initialize",
+    "signature": "def initialize",
+    "line": 23,
+    "whitelisted": false
+  },
+  {
+    "name": "cmd",
+    "signature": "def cmd(*args)",
+    "line": 160,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_no_range_check",
+    "signature": "def cmd_no_range_check(*args)",
+    "line": 176,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_no_hazardous_check",
+    "signature": "def cmd_no_hazardous_check(*args)",
+    "line": 192,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_no_checks",
+    "signature": "def cmd_no_checks(*args)",
+    "line": 207,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_raw",
+    "signature": "def cmd_raw(*args)",
+    "line": 221,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_raw_no_range_check",
+    "signature": "def cmd_raw_no_range_check(*args)",
+    "line": 237,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_raw_no_hazardous_check",
+    "signature": "def cmd_raw_no_hazardous_check(*args)",
+    "line": 253,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_raw_no_checks",
+    "signature": "def cmd_raw_no_checks(*args)",
+    "line": 268,
+    "whitelisted": true
+  },
+  {
+    "name": "send_raw",
+    "signature": "def send_raw(interface_name, data)",
+    "line": 276,
+    "whitelisted": true
+  },
+  {
+    "name": "get_cmd_buffer",
+    "signature": "def get_cmd_buffer(target_name, command_name)",
+    "line": 286,
+    "whitelisted": true
+  },
+  {
+    "name": "get_cmd_list",
+    "signature": "def get_cmd_list(target_name)",
+    "line": 297,
+    "whitelisted": true
+  },
+  {
+    "name": "get_cmd_param_list",
+    "signature": "def get_cmd_param_list(target_name, command_name)",
+    "line": 313,
+    "whitelisted": true
+  },
+  {
+    "name": "get_cmd_hazardous",
+    "signature": "def get_cmd_hazardous(target_name, command_name, params = {})",
+    "line": 336,
+    "whitelisted": true
+  },
+  {
+    "name": "get_cmd_value",
+    "signature": "def get_cmd_value(target_name, command_name, parameter_name, value_type = :CONVERTED)",
+    "line": 349,
+    "whitelisted": true
+  },
+  {
+    "name": "get_cmd_time",
+    "signature": "def get_cmd_time(target_name = nil, command_name = nil)",
+    "line": 392,
+    "whitelisted": true
+  },
+  {
+    "name": "tlm",
+    "signature": "def tlm(*args)",
+    "line": 439,
+    "whitelisted": true
+  },
+  {
+    "name": "tlm_raw",
+    "signature": "def tlm_raw(*args)",
+    "line": 455,
+    "whitelisted": true
+  },
+  {
+    "name": "tlm_formatted",
+    "signature": "def tlm_formatted(*args)",
+    "line": 471,
+    "whitelisted": true
+  },
+  {
+    "name": "tlm_with_units",
+    "signature": "def tlm_with_units(*args)",
+    "line": 486,
+    "whitelisted": true
+  },
+  {
+    "name": "tlm_variable",
+    "signature": "def tlm_variable(*args)",
+    "line": 504,
+    "whitelisted": true
+  },
+  {
+    "name": "set_tlm",
+    "signature": "def set_tlm(*args)",
+    "line": 527,
+    "whitelisted": true
+  },
+  {
+    "name": "set_tlm_raw",
+    "signature": "def set_tlm_raw(*args)",
+    "line": 559,
+    "whitelisted": true
+  },
+  {
+    "name": "inject_tlm",
+    "signature": "def inject_tlm(target_name, packet_name, item_hash = nil, value_type = :CONVERTED, send_routers = true, send_packet_log_writers = true, create_new_logs = false)",
+    "line": 575,
+    "whitelisted": true
+  },
+  {
+    "name": "override_tlm",
+    "signature": "def override_tlm(*args)",
+    "line": 675,
+    "whitelisted": true
+  },
+  {
+    "name": "override_tlm_raw",
+    "signature": "def override_tlm_raw(*args)",
+    "line": 693,
+    "whitelisted": true
+  },
+  {
+    "name": "normalize_tlm",
+    "signature": "def normalize_tlm(*args)",
+    "line": 708,
+    "whitelisted": true
+  },
+  {
+    "name": "_override",
+    "signature": "def _override(method, tgt_pkt_item)",
+    "line": 714,
+    "whitelisted": false
+  },
+  {
+    "name": "get_tlm_buffer",
+    "signature": "def get_tlm_buffer(target_name, packet_name)",
+    "line": 742,
+    "whitelisted": true
+  },
+  {
+    "name": "get_tlm_packet",
+    "signature": "def get_tlm_packet(target_name, packet_name, value_type = :CONVERTED)",
+    "line": 754,
+    "whitelisted": true
+  },
+  {
+    "name": "get_tlm_values",
+    "signature": "def get_tlm_values(item_array, value_types = :CONVERTED)",
+    "line": 770,
+    "whitelisted": true
+  },
+  {
+    "name": "get_tlm_list",
+    "signature": "def get_tlm_list(target_name)",
+    "line": 796,
+    "whitelisted": true
+  },
+  {
+    "name": "get_tlm_item_list",
+    "signature": "def get_tlm_item_list(target_name, packet_name)",
+    "line": 812,
+    "whitelisted": true
+  },
+  {
+    "name": "get_tlm_details",
+    "signature": "def get_tlm_details(item_array)",
+    "line": 826,
+    "whitelisted": true
+  },
+  {
+    "name": "get_out_of_limits",
+    "signature": "def get_out_of_limits",
+    "line": 839,
+    "whitelisted": true
+  },
+  {
+    "name": "get_overall_limits_state",
+    "signature": "def get_overall_limits_state(ignored_items = nil)",
+    "line": 844,
+    "whitelisted": true
+  },
+  {
+    "name": "limits_enabled?",
+    "signature": "def limits_enabled?(*args)",
+    "line": 858,
+    "whitelisted": true
+  },
+  {
+    "name": "enable_limits",
+    "signature": "def enable_limits(*args)",
+    "line": 872,
+    "whitelisted": true
+  },
+  {
+    "name": "disable_limits",
+    "signature": "def disable_limits(*args)",
+    "line": 887,
+    "whitelisted": true
+  },
+  {
+    "name": "get_stale",
+    "signature": "def get_stale(with_limits_only = false, target = nil)",
+    "line": 903,
+    "whitelisted": true
+  },
+  {
+    "name": "get_limits",
+    "signature": "def get_limits(target_name, packet_name, item_name, limits_set = nil)",
+    "line": 912,
+    "whitelisted": true
+  },
+  {
+    "name": "set_limits",
+    "signature": "def set_limits(target_name, packet_name, item_name, red_low, yellow_low, yellow_high, red_high, green_low = nil, green_high = nil, limits_set = :CUSTOM, persistence = nil, enabled = true)",
+    "line": 917,
+    "whitelisted": true
+  },
+  {
+    "name": "get_limits_groups",
+    "signature": "def get_limits_groups",
+    "line": 928,
+    "whitelisted": true
+  },
+  {
+    "name": "enable_limits_group",
+    "signature": "def enable_limits_group(group_name)",
+    "line": 933,
+    "whitelisted": true
+  },
+  {
+    "name": "disable_limits_group",
+    "signature": "def disable_limits_group(group_name)",
+    "line": 940,
+    "whitelisted": true
+  },
+  {
+    "name": "get_limits_sets",
+    "signature": "def get_limits_sets",
+    "line": 949,
+    "whitelisted": true
+  },
+  {
+    "name": "set_limits_set",
+    "signature": "def set_limits_set(limits_set)",
+    "line": 956,
+    "whitelisted": true
+  },
+  {
+    "name": "get_limits_set",
+    "signature": "def get_limits_set",
+    "line": 963,
+    "whitelisted": true
+  },
+  {
+    "name": "get_target_list",
+    "signature": "def get_target_list",
+    "line": 974,
+    "whitelisted": true
+  },
+  {
+    "name": "subscribe_limits_events",
+    "signature": "def subscribe_limits_events(queue_size = CmdTlmServer::DEFAULT_LIMITS_EVENT_QUEUE_SIZE)",
+    "line": 981,
+    "whitelisted": true
+  },
+  {
+    "name": "unsubscribe_limits_events",
+    "signature": "def unsubscribe_limits_events(id)",
+    "line": 986,
+    "whitelisted": true
+  },
+  {
+    "name": "get_limits_event",
+    "signature": "def get_limits_event(id, non_block = false)",
+    "line": 991,
+    "whitelisted": true
+  },
+  {
+    "name": "subscribe_packet_data",
+    "signature": "def subscribe_packet_data(packets,",
+    "line": 996,
+    "whitelisted": true
+  },
+  {
+    "name": "unsubscribe_packet_data",
+    "signature": "def unsubscribe_packet_data(id)",
+    "line": 1002,
+    "whitelisted": true
+  },
+  {
+    "name": "get_packet_data",
+    "signature": "def get_packet_data(id, non_block = false)",
+    "line": 1007,
+    "whitelisted": true
+  },
+  {
+    "name": "subscribe_server_messages",
+    "signature": "def subscribe_server_messages(queue_size = CmdTlmServer::DEFAULT_SERVER_MESSAGES_QUEUE_SIZE)",
+    "line": 1012,
+    "whitelisted": true
+  },
+  {
+    "name": "unsubscribe_server_messages",
+    "signature": "def unsubscribe_server_messages(id)",
+    "line": 1017,
+    "whitelisted": true
+  },
+  {
+    "name": "get_server_message",
+    "signature": "def get_server_message(id, non_block = false)",
+    "line": 1022,
+    "whitelisted": true
+  },
+  {
+    "name": "get_packet",
+    "signature": "def get_packet(id, non_block = false)",
+    "line": 1033,
+    "whitelisted": false
+  },
+  {
+    "name": "get_interface_targets",
+    "signature": "def get_interface_targets(interface_name)",
+    "line": 1052,
+    "whitelisted": true
+  },
+  {
+    "name": "get_interface_names",
+    "signature": "def get_interface_names",
+    "line": 1057,
+    "whitelisted": true
+  },
+  {
+    "name": "connect_interface",
+    "signature": "def connect_interface(interface_name, *params)",
+    "line": 1067,
+    "whitelisted": true
+  },
+  {
+    "name": "disconnect_interface",
+    "signature": "def disconnect_interface(interface_name)",
+    "line": 1075,
+    "whitelisted": true
+  },
+  {
+    "name": "interface_state",
+    "signature": "def interface_state(interface_name)",
+    "line": 1083,
+    "whitelisted": true
+  },
+  {
+    "name": "map_target_to_interface",
+    "signature": "def map_target_to_interface(target_name, interface_name)",
+    "line": 1093,
+    "whitelisted": true
+  },
+  {
+    "name": "get_router_names",
+    "signature": "def get_router_names",
+    "line": 1099,
+    "whitelisted": true
+  },
+  {
+    "name": "connect_router",
+    "signature": "def connect_router(router_name, *params)",
+    "line": 1109,
+    "whitelisted": true
+  },
+  {
+    "name": "disconnect_router",
+    "signature": "def disconnect_router(router_name)",
+    "line": 1117,
+    "whitelisted": true
+  },
+  {
+    "name": "router_state",
+    "signature": "def router_state(router_name)",
+    "line": 1125,
+    "whitelisted": true
+  },
+  {
+    "name": "get_target_info",
+    "signature": "def get_target_info(target_name)",
+    "line": 1133,
+    "whitelisted": true
+  },
+  {
+    "name": "get_all_target_info",
+    "signature": "def get_all_target_info",
+    "line": 1142,
+    "whitelisted": true
+  },
+  {
+    "name": "get_target_ignored_parameters",
+    "signature": "def get_target_ignored_parameters(target_name)",
+    "line": 1155,
+    "whitelisted": true
+  },
+  {
+    "name": "get_target_ignored_items",
+    "signature": "def get_target_ignored_items(target_name)",
+    "line": 1165,
+    "whitelisted": true
+  },
+  {
+    "name": "get_interface_info",
+    "signature": "def get_interface_info(interface_name)",
+    "line": 1178,
+    "whitelisted": true
+  },
+  {
+    "name": "get_all_interface_info",
+    "signature": "def get_all_interface_info",
+    "line": 1188,
+    "whitelisted": true
+  },
+  {
+    "name": "get_router_info",
+    "signature": "def get_router_info(router_name)",
+    "line": 1203,
+    "whitelisted": true
+  },
+  {
+    "name": "get_all_router_info",
+    "signature": "def get_all_router_info",
+    "line": 1213,
+    "whitelisted": true
+  },
+  {
+    "name": "get_cmd_cnt",
+    "signature": "def get_cmd_cnt(target_name, command_name)",
+    "line": 1226,
+    "whitelisted": true
+  },
+  {
+    "name": "get_tlm_cnt",
+    "signature": "def get_tlm_cnt(target_name, packet_name)",
+    "line": 1236,
+    "whitelisted": true
+  },
+  {
+    "name": "get_all_cmd_info",
+    "signature": "def get_all_cmd_info",
+    "line": 1244,
+    "whitelisted": true
+  },
+  {
+    "name": "get_all_tlm_info",
+    "signature": "def get_all_tlm_info",
+    "line": 1257,
+    "whitelisted": true
+  },
+  {
+    "name": "get_packet_loggers",
+    "signature": "def get_packet_loggers",
+    "line": 1270,
+    "whitelisted": true
+  },
+  {
+    "name": "get_packet_logger_info",
+    "signature": "def get_packet_logger_info(packet_logger_name = 'DEFAULT')",
+    "line": 1282,
+    "whitelisted": true
+  },
+  {
+    "name": "get_all_packet_logger_info",
+    "signature": "def get_all_packet_logger_info",
+    "line": 1294,
+    "whitelisted": true
+  },
+  {
+    "name": "get_background_tasks",
+    "signature": "def get_background_tasks",
+    "line": 1313,
+    "whitelisted": true
+  },
+  {
+    "name": "start_background_task",
+    "signature": "def start_background_task(task_name)",
+    "line": 1328,
+    "whitelisted": true
+  },
+  {
+    "name": "stop_background_task",
+    "signature": "def stop_background_task(task_name)",
+    "line": 1338,
+    "whitelisted": true
+  },
+  {
+    "name": "get_server_status",
+    "signature": "def get_server_status",
+    "line": 1353,
+    "whitelisted": true
+  },
+  {
+    "name": "get_cmd_log_filename",
+    "signature": "def get_cmd_log_filename(packet_log_writer_name = 'DEFAULT')",
+    "line": 1366,
+    "whitelisted": true
+  },
+  {
+    "name": "get_tlm_log_filename",
+    "signature": "def get_tlm_log_filename(packet_log_writer_name = 'DEFAULT')",
+    "line": 1373,
+    "whitelisted": true
+  },
+  {
+    "name": "start_logging",
+    "signature": "def start_logging(packet_log_writer_name = 'ALL', label = nil)",
+    "line": 1383,
+    "whitelisted": true
+  },
+  {
+    "name": "stop_logging",
+    "signature": "def stop_logging(packet_log_writer_name = 'ALL')",
+    "line": 1392,
+    "whitelisted": true
+  },
+  {
+    "name": "start_cmd_log",
+    "signature": "def start_cmd_log(packet_log_writer_name = 'ALL', label = nil)",
+    "line": 1403,
+    "whitelisted": true
+  },
+  {
+    "name": "start_tlm_log",
+    "signature": "def start_tlm_log(packet_log_writer_name = 'ALL', label = nil)",
+    "line": 1414,
+    "whitelisted": true
+  },
+  {
+    "name": "stop_cmd_log",
+    "signature": "def stop_cmd_log(packet_log_writer_name = 'ALL')",
+    "line": 1423,
+    "whitelisted": true
+  },
+  {
+    "name": "stop_tlm_log",
+    "signature": "def stop_tlm_log(packet_log_writer_name = 'ALL')",
+    "line": 1432,
+    "whitelisted": true
+  },
+  {
+    "name": "start_raw_logging_interface",
+    "signature": "def start_raw_logging_interface(interface_name = 'ALL')",
+    "line": 1440,
+    "whitelisted": true
+  },
+  {
+    "name": "stop_raw_logging_interface",
+    "signature": "def stop_raw_logging_interface(interface_name = 'ALL')",
+    "line": 1448,
+    "whitelisted": true
+  },
+  {
+    "name": "start_raw_logging_router",
+    "signature": "def start_raw_logging_router(router_name = 'ALL')",
+    "line": 1456,
+    "whitelisted": true
+  },
+  {
+    "name": "stop_raw_logging_router",
+    "signature": "def stop_raw_logging_router(router_name = 'ALL')",
+    "line": 1464,
+    "whitelisted": true
+  },
+  {
+    "name": "get_server_message_log_filename",
+    "signature": "def get_server_message_log_filename",
+    "line": 1470,
+    "whitelisted": true
+  },
+  {
+    "name": "start_new_server_message_log",
+    "signature": "def start_new_server_message_log",
+    "line": 1479,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_tlm_reload",
+    "signature": "def cmd_tlm_reload",
+    "line": 1485,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_tlm_clear_counters",
+    "signature": "def cmd_tlm_clear_counters",
+    "line": 1493,
+    "whitelisted": true
+  },
+  {
+    "name": "get_output_logs_filenames",
+    "signature": "def get_output_logs_filenames(filter = '*tlm.bin')",
+    "line": 1498,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_select_file",
+    "signature": "def replay_select_file(filename, packet_log_reader = \"DEFAULT\")",
+    "line": 1506,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_status",
+    "signature": "def replay_status",
+    "line": 1513,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_set_playback_delay",
+    "signature": "def replay_set_playback_delay(delay)",
+    "line": 1520,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_play",
+    "signature": "def replay_play",
+    "line": 1525,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_reverse_play",
+    "signature": "def replay_reverse_play",
+    "line": 1530,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_stop",
+    "signature": "def replay_stop",
+    "line": 1535,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_step_forward",
+    "signature": "def replay_step_forward",
+    "line": 1540,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_step_back",
+    "signature": "def replay_step_back",
+    "line": 1545,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_move_start",
+    "signature": "def replay_move_start",
+    "line": 1550,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_move_end",
+    "signature": "def replay_move_end",
+    "line": 1555,
+    "whitelisted": true
+  },
+  {
+    "name": "replay_move_index",
+    "signature": "def replay_move_index(index)",
+    "line": 1562,
+    "whitelisted": true
+  },
+  {
+    "name": "get_screen_list",
+    "signature": "def get_screen_list(config_filename = nil, force_refresh = false)",
+    "line": 1567,
+    "whitelisted": true
+  },
+  {
+    "name": "get_screen_definition",
+    "signature": "def get_screen_definition(screen_full_name, config_filename = nil, force_refresh = false)",
+    "line": 1576,
+    "whitelisted": true
+  },
+  {
+    "name": "get_saved_config",
+    "signature": "def get_saved_config(configuration_name = nil)",
+    "line": 1585,
+    "whitelisted": true
+  },
+  {
+    "name": "cmd_implementation",
+    "signature": "def cmd_implementation(range_check, hazardous_check, raw, method_name, *args)",
+    "line": 1601,
+    "whitelisted": false
+  },
+  {
+    "name": "tlm_process_args",
+    "signature": "def tlm_process_args(args, function_name)",
+    "line": 1645,
+    "whitelisted": false
+  },
+  {
+    "name": "tlm_variable_process_args",
+    "signature": "def tlm_variable_process_args(args, function_name)",
+    "line": 1660,
+    "whitelisted": false
+  },
+  {
+    "name": "set_tlm_process_args",
+    "signature": "def set_tlm_process_args(args, function_name)",
+    "line": 1677,
+    "whitelisted": false
+  }
+]

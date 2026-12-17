@@ -1,0 +1,23 @@
+FROM ruby:2.5
+
+ENV CI=1
+
+WORKDIR /cosmos
+
+RUN git clone --depth 1 --branch v4.5.2 --single-branch \
+      https://github.com/Ballaerospace/cosmos.git /cosmos
+
+COPY phase0/Gemfile.phase0 /cosmos/Gemfile.phase0
+
+RUN bundle install --gemfile Gemfile.phase0 --jobs 4 --retry 3
+
+RUN gem install ruby-termios -v 0.9.6 --no-document \
+      && gem build cosmos.gemspec \
+      && gem install ./cosmos-0.0.0.gem --ignore-dependencies --no-document
+
+COPY phase0/generate-baseline.rb /phase0/generate-baseline.rb
+COPY phase0/inventory.rb /phase0/inventory.rb
+
+WORKDIR /phase0
+
+CMD ["ruby", "/phase0/generate-baseline.rb"]

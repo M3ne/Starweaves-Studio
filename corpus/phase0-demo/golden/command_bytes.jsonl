@@ -1,0 +1,3 @@
+{"fixture":"demo","case":"INST_COLLECT_default_values","params":{"TYPE":"NORMAL"},"target":"INST","packet":"COLLECT","buffer_hex":"13e7c000000c000100003f800000ab00000000"}
+{"fixture":"demo","case":"INST_COLLECT_values","params":{"TYPE":"SPECIAL","DURATION":2.5,"OPCODE":90,"TEMP":12.25},"target":"INST","packet":"COLLECT","buffer_hex":"13e7c000000c00010001402000005a41440000"}
+{"fixture":"demo","case":"INST_SETPARAMS_values","params":{"VALUE1":1,"VALUE2":2,"VALUE3":3,"VALUE4":4,"VALUE5":5},"target":"INST","packet":"SETPARAMS","buffer_hex":"13e7c000000c00040001000200030004000a"}

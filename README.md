@@ -18,6 +18,7 @@ application or ported COSMOS behavior.
 - Rust 1.90.0, with the `rustfmt` and `clippy` components
 - Python 3.12 or newer
 - Git
+- Docker Desktop
 
 The repository's `rust-toolchain.toml` selects Rust 1.90.0 automatically.
 
@@ -66,11 +67,28 @@ python scripts/differential-harness.py `
   --rust-command "<rust candidate command>"
 ```
 
-No differential cases are configured yet. The harness reports that it is ready
-until cases are added to `corpus/manifest.json`.
+The manifest defines one differential case for each artifact category. The
+harness compares the Ruby and Rust commands supplied on the command line and
+reports the exact exit-code, stdout, or stderr difference.
+
+### Generate the Phase 0 acceptance corpus
+
+Docker Desktop provides the pinned Ruby 2.5 environment for the COSMOS 4.5.2
+baseline:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1
+```
+
+The script builds the legacy Ruby image, generates the golden artifacts from
+`demo/config` and `install/config`, creates the source inventory, and validates
+the corpus manifest. See [Phase 0 baseline generation](phase0/README.md) for
+details. The `-ExecutionPolicy Bypass` option applies only to this process and
+does not change the system-wide PowerShell policy.
 
 ### Read the migration documentation
 
 - [Migration plan](docs/cosmos-rust-port/README.md)
 - [Phase 0 baseline](docs/cosmos-rust-port/phase0-baseline.md)
+- [Phase 0 baseline generation](phase0/README.md)
 - [Compatibility corpus](corpus/README.md)

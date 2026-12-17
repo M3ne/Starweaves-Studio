@@ -22,37 +22,37 @@
   "artifact_categories": [
     {
       "id": "command_bytes",
-      "status": "pending",
+      "status": "ready",
       "golden_path": "golden/command_bytes.jsonl"
     },
     {
       "id": "decoded_telemetry",
-      "status": "pending",
+      "status": "ready",
       "golden_path": "golden/decoded_telemetry.jsonl"
     },
     {
       "id": "limits_transitions",
-      "status": "pending",
+      "status": "ready",
       "golden_path": "golden/limits_transitions.jsonl"
     },
     {
       "id": "packet_logs",
-      "status": "pending",
+      "status": "ready",
       "golden_path": "golden/packet_logs.jsonl"
     },
     {
       "id": "replay_sequences",
-      "status": "pending",
+      "status": "ready",
       "golden_path": "golden/replay_sequences.jsonl"
     },
     {
       "id": "server_api_responses",
-      "status": "pending",
+      "status": "ready",
       "golden_path": "golden/server_api_responses.jsonl"
     },
     {
       "id": "configuration_diagnostics",
-      "status": "pending",
+      "status": "ready",
       "golden_path": "golden/configuration_diagnostics.jsonl"
     }
   ],
@@ -60,7 +60,7 @@
     {
       "id": "windows",
       "minimum": "Windows 10 21H2 (build 19044)",
-      "status": "proposed"
+      "status": "ready"
     },
     {
       "id": "linux",
@@ -73,5 +73,27 @@
       "status": "pending"
     }
   ],
-  "differential_cases": []
+  "differential_cases": [
+    {
+      "id": "command_bytes"
+    },
+    {
+      "id": "decoded_telemetry"
+    },
+    {
+      "id": "limits_transitions"
+    },
+    {
+      "id": "packet_logs"
+    },
+    {
+      "id": "replay_sequences"
+    },
+    {
+      "id": "server_api_responses"
+    },
+    {
+      "id": "configuration_diagnostics"
+    }
+  ]
 }

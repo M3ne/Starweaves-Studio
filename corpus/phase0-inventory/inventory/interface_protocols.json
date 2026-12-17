@@ -1,0 +1,98 @@
+[
+  {
+    "class": "CmdTlmServerInterface",
+    "file": "lib/cosmos/interfaces/cmd_tlm_server_interface.rb"
+  },
+  {
+    "class": "DartStatusInterface",
+    "file": "lib/cosmos/interfaces/dart_status_interface.rb"
+  },
+  {
+    "class": "Interface",
+    "file": "lib/cosmos/interfaces/interface.rb"
+  },
+  {
+    "class": "LincInterface",
+    "file": "lib/cosmos/interfaces/linc_interface.rb"
+  },
+  {
+    "class": "BurstProtocol",
+    "file": "lib/cosmos/interfaces/protocols/burst_protocol.rb"
+  },
+  {
+    "class": "CrcProtocol",
+    "file": "lib/cosmos/interfaces/protocols/crc_protocol.rb"
+  },
+  {
+    "class": "FixedProtocol",
+    "file": "lib/cosmos/interfaces/protocols/fixed_protocol.rb"
+  },
+  {
+    "class": "IgnorePacketProtocol",
+    "file": "lib/cosmos/interfaces/protocols/ignore_packet_protocol.rb"
+  },
+  {
+    "class": "LengthProtocol",
+    "file": "lib/cosmos/interfaces/protocols/length_protocol.rb"
+  },
+  {
+    "class": "OverrideProtocol",
+    "file": "lib/cosmos/interfaces/protocols/override_protocol.rb"
+  },
+  {
+    "class": "PreidentifiedProtocol",
+    "file": "lib/cosmos/interfaces/protocols/preidentified_protocol.rb"
+  },
+  {
+    "class": "Protocol",
+    "file": "lib/cosmos/interfaces/protocols/protocol.rb"
+  },
+  {
+    "class": "TemplateProtocol",
+    "file": "lib/cosmos/interfaces/protocols/template_protocol.rb"
+  },
+  {
+    "class": "TerminatedProtocol",
+    "file": "lib/cosmos/interfaces/protocols/terminated_protocol.rb"
+  },
+  {
+    "class": "SerialInterface",
+    "file": "lib/cosmos/interfaces/serial_interface.rb"
+  },
+  {
+    "class": "SimulatedTargetInterface",
+    "file": "lib/cosmos/interfaces/simulated_target_interface.rb"
+  },
+  {
+    "class": "StreamInterface",
+    "file": "lib/cosmos/interfaces/stream_interface.rb"
+  },
+  {
+    "class": "TcpipClientInterface",
+    "file": "lib/cosmos/interfaces/tcpip_client_interface.rb"
+  },
+  {
+    "class": "TcpipServerInterface",
+    "file": "lib/cosmos/interfaces/tcpip_server_interface.rb"
+  },
+  {
+    "class": "UdpInterface",
+    "file": "lib/cosmos/interfaces/udp_interface.rb"
+  },
+  {
+    "class": "SerialStream",
+    "file": "lib/cosmos/streams/serial_stream.rb"
+  },
+  {
+    "class": "Stream",
+    "file": "lib/cosmos/streams/stream.rb"
+  },
+  {
+    "class": "TcpipClientStream",
+    "file": "lib/cosmos/streams/tcpip_client_stream.rb"
+  },
+  {
+    "class": "TcpipSocketStream",
+    "file": "lib/cosmos/streams/tcpip_socket_stream.rb"
+  }
+]

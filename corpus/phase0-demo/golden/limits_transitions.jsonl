@@ -1,0 +1,5 @@
+{"value":0.0,"limits_state":"BLUE"}
+{"value":-75.0,"limits_state":"YELLOW_LOW"}
+{"value":-80.0,"limits_state":"RED_LOW"}
+{"value":65.0,"limits_state":"YELLOW_HIGH"}
+{"value":85.0,"limits_state":"RED_HIGH"}

@@ -1,0 +1,27 @@
+# Phase 0 baseline generation
+
+The Phase 0 baseline uses Docker to reproduce the COSMOS 4.5.2 Ruby 2.5
+environment. It pins the source commit and the `ffi` and `ruby-termios`
+versions required by the legacy runtime.
+
+From the repository root, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1
+```
+
+If PowerShell reports that running scripts is disabled, use the command above.
+`-ExecutionPolicy Bypass` applies only to this invocation; it does not change
+the system-wide policy.
+
+The script:
+
+1. Builds `starweaves-cosmos-phase0:4.5.2`.
+2. Generates golden artifacts from `demo/config`.
+3. Generates project-load and diagnostic artifacts from `install/config`.
+4. Generates the COSMOS source inventory.
+5. Copies the artifacts into `corpus/golden` and `corpus/inventory`.
+6. Validates the manifest and fixture paths.
+
+The generated packet log uses hostname `phase0` and fixed packet timestamps,
+so the binary fixture and SHA-256 can be reproduced.

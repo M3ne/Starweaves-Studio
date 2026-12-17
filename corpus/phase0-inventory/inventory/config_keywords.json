@@ -1,0 +1,3977 @@
+[
+  {
+    "keyword": "ABORT_TESTING_AFTER_ERROR",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1035,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ADD_HASH_FILE",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 350,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Filename>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ADD_MD5_FILE",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 350,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Filename>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ADD_SHOW_ON_STARTUP",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 179,
+        "accepted_form": "parser.verify_num_parameters(2, 4, 'ADD_SHOW_ON_STARTUP <Target Name> <Screen Name> <X Position (optional)> <Y Position (optional)>')"
+      }
+    ]
+  },
+  {
+    "keyword": "ALLOW_ACCESS",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 303,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <IP Address or Hostname>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ALLOW_DEBUG",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1021,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"ALLOW_DEBUG\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ALLOW_HOST",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 400,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Host:Port>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ALLOW_ORIGIN",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 396,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Origin>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ALLOW_ROUTER_COMMANDING",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 388,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ALLOW_SHORT",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 379,
+        "accepted_form": "parser.verify_num_parameters(0, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "ANALYSIS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 161,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"ANALYSIS <Analysis Type>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ANALYSIS_SAMPLES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 171,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"ANALYSIS_SAMPLES <Number of Samples>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ARRAY_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 360,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "ARRAY_PARAMETER",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 360,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 109,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_CYCLE_LOGS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1092,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_DECLARE_TARGETS",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 223,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      },
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 434,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_GEM_TOOLS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 57,
+        "accepted_form": "parser.verify_num_parameters(1, 2, \"MULTITOOL_START <Button Text> <Icon Filename (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_INTERFACE_TARGETS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 108,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_SCREEN_SUBSTITUTE",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/target.rb",
+        "line": 181,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_START",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/data_viewer.rb",
+        "line": 657,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_SYSTEM_META",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/tcpip_server_interface.rb",
+        "line": 281,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_TARGET",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 152,
+        "accepted_form": "parser.verify_num_parameters(1, 1, 'AUTO_TARGET <Target Name>')"
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_TARGETS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 142,
+        "accepted_form": "parser.verify_num_parameters(0, 0, 'AUTO_TARGETS')"
+      }
+    ]
+  },
+  {
+    "keyword": "AUTO_TARGET_COMPONENTS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/data_viewer.rb",
+        "line": 662,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "AVG",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 266,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"TEXT <Column Name> <Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "B",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/text_component.rb",
+        "line": 48,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "BACKCOLOR",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 166,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "BACKGROUND_TASK",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 267,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "BIG_ENDIAN",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/protocols/crc_protocol.rb",
+        "line": 59,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "BORDERCOLOR",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 180,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "BOUNDS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 104,
+        "accepted_form": "parser.verify_num_parameters(6, 6, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "BREAK_LOOP_AFTER_ERROR",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1063,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "CENTER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 99,
+        "accepted_form": "parser.verify_num_parameters(3, 3, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "CHECKED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/checkbutton_widget.rb",
+        "line": 26,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/radiobutton_widget.rb",
+        "line": 27,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "CLASSIFICATION",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 369,
+        "accepted_form": "parser.verify_num_parameters(2, 4, \"#{keyword} <Display_Text> <Color Name|Red> <Green> <Blue>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "CMD_SECTION",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 361,
+        "accepted_form": "parser.verify_num_parameters(2, 3, \"#{keyword} <Filename> <output: ALL, HTML, or PDF> <Title (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "CMD_UNIQUE_ID_MODE",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/target.rb",
+        "line": 186,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "COLLECT_METADATA",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 282,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1096,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "COLOR",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 59,
+        "accepted_form": "parser.verify_num_parameters(3, 4, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/data_object.rb",
+        "line": 79,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"COLOR <Color Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "COLORBLIND",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/aging_widget.rb",
+        "line": 103,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "COLOR_BLIND",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/limits_monitor/limits_monitor.rb",
+        "line": 306,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "COMMAND",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 152,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_sequence/sequence_list.rb",
+        "line": 45,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "COMMANDS",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/target.rb",
+        "line": 174,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "COMPONENT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/data_viewer.rb",
+        "line": 684,
+        "accepted_form": "parser.verify_num_parameters(2, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "CONNECT_HOST",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 234,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "CONTINUE_TEST_CASE_AFTER_ERROR",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1031,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "CONVERTED",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 107,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 201,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"FULL_COLUMN_NAMES\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 243,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "CONVERTED_AVG",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 111,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "CONVERTED_MAX",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 111,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "CONVERTED_MIN",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 111,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "CONVERTED_STDDEV",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 111,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "CREATE_DATA_PACKAGE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1088,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      }
+    ]
+  },
+  {
+    "keyword": "CTS_TIMEOUT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/tabbed_plots_tool/tabbed_plots_config.rb",
+        "line": 164,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"CTS_TIMEOUT <CTS Timeout in Seconds>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DART_REDUCED_TYPE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 151,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"DART_REDUCED_TYPE <AVG, MIN, MAX, STDDEV>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 188,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"DART_REDUCED_TYPE <AVG, MIN, MAX, STDDEV>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DART_REDUCTION",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 141,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"DART_REDUCTION <NONE, MINUTE, HOUR, DAY>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 178,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"DART_REDUCTION <NONE, MINUTE, HOUR, DAY>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DATA_BITS",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/serial_interface.rb",
+        "line": 84,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "DATA_OBJECT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/tabbed_plots_tool/tabbed_plots_config.rb",
+        "line": 106,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"DATA_OBJECT <Data Object Type>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DAY",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 90,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 255,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "DECLARE_GEM_MULTI_TARGET",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 223,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      },
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 491,
+        "accepted_form": "parser.verify_num_parameters(2, 4, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DECLARE_GEM_TARGET",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 223,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      },
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 479,
+        "accepted_form": "parser.verify_num_parameters(1, 3, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DECLARE_TARGET",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 223,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      },
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 461,
+        "accepted_form": "parser.verify_num_parameters(1, 3, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DEFAULT_PACKET_LOG_READER",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 280,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DEFAULT_PACKET_LOG_WRITER",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 272,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DEFAULT_VALUE",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 567,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DELAY",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 77,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"DELAY <Delay in seconds>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DELETE_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 201,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 339,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DELETE_PARAMETER",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 201,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 339,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DELIMITER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 173,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"DELIMITER <Delimiter>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DESCRIPTION",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 528,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DISABLED",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 420,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DISABLE_DISCONNECT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 194,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 211,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DISABLE_DNS",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 293,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DISABLE_MESSAGES",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 393,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "DISABLE_TEST_GROUP_START",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1104,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DISABLE_TEST_SUITE_START",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1100,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DIVIDER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 85,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"DIVIDER\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DONT_CAPTURE_IO",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 116,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"DONT_CAPTURE_IO\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DONT_CONNECT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 194,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 199,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DONT_LOG",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 156,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Packet Log Writer Name>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 175,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DONT_OUTPUT_FILENAMES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 286,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"DONT_OUTPUT_FILENAMES\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DONT_RECONNECT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 194,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 203,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "DOWNSAMPLE_SECONDS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 225,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"DOWNSAMPLE_SECONDS <Seconds>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ENABLE_AGING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/aging_widget.rb",
+        "line": 100,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "ENABLE_DNS",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 298,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "ENABLE_SOUND",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 288,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "END",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/screen.rb",
+        "line": 333,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 76,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "EXPANDING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/spacer_widget.rb",
+        "line": 42,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "EXPORTER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_sequence/cmd_sequence.rb",
+        "line": 752,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "FALSE",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 251,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 268,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasimagevalue_widget.rb",
+        "line": 86,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/utilities/csv.rb",
+        "line": 60,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/utilities/csv.rb",
+        "line": 70,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "FILL_DOWN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 182,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"FILL_DOWN\")"
+      }
+    ]
+  },
+  {
+    "keyword": "FIXED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/spacer_widget.rb",
+        "line": 34,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "FLOW_CONTROL",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/serial_interface.rb",
+        "line": 82,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "FORMATTED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 201,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"FULL_COLUMN_NAMES\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 243,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "FORMATTED_TIME_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 126,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"FORMATTED_TIME_ITEM <Formatted Time Item Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "FORMAT_STRING",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 517,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "FULL_COLUMN_NAMES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 210,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"FULL_COLUMN_NAMES\")"
+      }
+    ]
+  },
+  {
+    "keyword": "G",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/text_component.rb",
+        "line": 42,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "GENERIC_READ_CONVERSION_END",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 131,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 67,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      }
+    ]
+  },
+  {
+    "keyword": "GENERIC_READ_CONVERSION_START",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 488,
+        "accepted_form": "parser.verify_num_parameters(0, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "GENERIC_WRITE_CONVERSION_END",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 131,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 67,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      }
+    ]
+  },
+  {
+    "keyword": "GENERIC_WRITE_CONVERSION_START",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 488,
+        "accepted_form": "parser.verify_num_parameters(0, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "GLOBAL_SETTING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/screen.rb",
+        "line": 358,
+        "accepted_form": "parser.verify_num_parameters(2, nil, \"#{keyword} <Widget Type> <Setting Name> <Setting Values... (optional)>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 76,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "GLOBAL_SUBSETTING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/screen.rb",
+        "line": 363,
+        "accepted_form": "parser.verify_num_parameters(3, nil, \"#{keyword} <Widget Type> <Widget Index (0..?)> <Setting Name> <Setting Values... (optional)>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 76,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "GRAY_RATE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/aging_widget.rb",
+        "line": 94,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/multi_widget.rb",
+        "line": 64,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "GREY_RATE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/aging_widget.rb",
+        "line": 94,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/multi_widget.rb",
+        "line": 64,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "GROUP",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 187,
+        "accepted_form": "parser.verify_num_parameters(1, 1, 'GROUP <Group Name>')"
+      }
+    ]
+  },
+  {
+    "keyword": "GROUP_SCREEN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 193,
+        "accepted_form": "parser.verify_num_parameters(2, 4, 'GROUP_SCREEN <Target Name> <Screen Filename> <X Position (optional)> <Y Position (Optional)>')"
+      }
+    ]
+  },
+  {
+    "keyword": "HASHING_ALGORITHM",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 360,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Hashing Algorithm>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "HAZARDOUS",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 383,
+        "accepted_form": "parser.verify_num_parameters(0, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "HEIGHT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 193,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "HIDDEN",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 415,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 158,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "HORIZONTAL_LINE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/linegraph_data_object.rb",
+        "line": 75,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"HORIZONTAL_LINE <Y Value> <Color>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "HOUR",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 87,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 255,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "I",
+    "sources": [
+      {
+        "file": "lib/cosmos/win32/win32_main.rb",
+        "line": 49,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "ID_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 360,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "ID_PARAMETER",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 360,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 109,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/limits_monitor/limits_monitor.rb",
+        "line": 300,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/spacer_widget.rb",
+        "line": 46,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORE_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/target.rb",
+        "line": 168,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/limits_monitor/limits_monitor.rb",
+        "line": 300,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORE_OPERATIONAL_LIMITS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/limits_monitor/limits_monitor.rb",
+        "line": 308,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORE_PACKET",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/limits_monitor/limits_monitor.rb",
+        "line": 302,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORE_PARAMETER",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/target.rb",
+        "line": 168,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORE_STALE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/limits_monitor/limits_monitor.rb",
+        "line": 304,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORE_TEST",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1067,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Test Class Name (case sensitive)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "IGNORE_TEST_SUITE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1071,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Test Suite Class Name (case sensitive)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "INST",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 301,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 319,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 364,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 382,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 427,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 445,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "INTERFACE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 139,
+        "accepted_form": "parser.verify_num_parameters(2, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "INTERFACE_TARGET",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 122,
+        "accepted_form": "parser.verify_num_parameters(1, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 201,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 360,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 230,
+        "accepted_form": "parser.verify_num_parameters(3, 6, \"ITEM <Target Name> <Packet Name> <Item Name> <Data Type (optional)> <Dart Reduction (optional)> <Dart Reduced Type (optional)>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 111,
+        "accepted_form": "parser.verify_num_parameters(3, 3, \"ITEM <Target Name> <Packet Name> <Item Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ITEM_ARRAY_INDEX",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 116,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"ITEM_ARRAY_INDEX <Index>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "LABEL",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 89,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"LABEL <Label Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "LABEL_FONT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 93,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "LAUNCH",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 178,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "LAUNCH_GEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 182,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "LAUNCH_TERMINAL",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 180,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "LIMITS",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 507,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "LIMITS_GROUP",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 186,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "LIMITS_GROUP_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 193,
+        "accepted_form": "parser.verify_num_parameters(3, 3, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "LIMITS_RESPONSE",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 513,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "LINE_DELAY",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/script_runner/script_runner_config.rb",
+        "line": 23,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Delay in Seconds>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1075,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Line Delay in Seconds>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "LISTEN_ADDRESS",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/tcpip_server_interface.rb",
+        "line": 279,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "LISTEN_HOST",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 234,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "LITTLE_ENDIAN",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/protocols/crc_protocol.rb",
+        "line": 61,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "LOAD_UTILITY",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 999,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"LOAD_UTILITY <filename>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "LOG",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 156,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Packet Log Writer Name>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 161,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Packet Log Writer Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "LOG_RAW",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 194,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 216,
+        "accepted_form": "parser.verify_num_parameters(0, nil, \"#{keyword} <Raw Logger Class File (optional)> <Raw Logger Parameters (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "LOG_STORED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 156,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Packet Log Writer Name>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 169,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Packet Log Writer Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "LOOP_TESTING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1050,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MACRO_APPEND_END",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 373,
+        "accepted_form": "parser.verify_num_parameters(0, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "MACRO_APPEND_START",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 368,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MANUAL",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1039,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MANUAL_X_AXIS_SCALE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/xy_plot.rb",
+        "line": 34,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"MANUAL_X_AXIS_SCALE <X Min> <X Max>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MANUAL_X_GRID_LINE_SCALE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 157,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"MANUAL_X_GRID_LINE_SCALE <Scale Value>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MANUAL_Y_AXIS_SCALE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 139,
+        "accepted_form": "parser.verify_num_parameters(2, 3, \"MANUAL_Y_AXIS_SCALE <Y Min> <Y Max> <LEFT or RIGHT (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MANUAL_Y_GRID_LINE_SCALE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 162,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"MANUAL_Y_GRID_LINE_SCALE <Scale Value>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MARGIN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 164,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MATLAB_HEADER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 281,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"MATLAB_HEADER\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MAX",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 289,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 266,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"TEXT <Column Name> <Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MAXIMUM",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/spacer_widget.rb",
+        "line": 38,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAXIMUM_VALUE",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 556,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_FLOAT32",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 323,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_FLOAT64",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 319,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_INT16",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 297,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_INT32",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 301,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_INT64",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 305,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_INT8",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 293,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_UINT16",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 311,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_UINT32",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 313,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_UINT64",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 315,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_UINT8",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 309,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MAX_VALUE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/limits_widget.rb",
+        "line": 58,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "META",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 399,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "META_INIT",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 342,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Filename>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MIN",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 289,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 266,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"TEXT <Column Name> <Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MINIMUM",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/spacer_widget.rb",
+        "line": 36,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MINIMUMEXPANDING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/spacer_widget.rb",
+        "line": 44,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MINIMUM_VALUE",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 545,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "MINUTE",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 84,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 255,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_FLOAT32",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 321,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_FLOAT64",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 317,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_GRAY",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/aging_widget.rb",
+        "line": 97,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/multi_widget.rb",
+        "line": 64,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_GREY",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/aging_widget.rb",
+        "line": 97,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/multi_widget.rb",
+        "line": 64,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_INT16",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 295,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_INT32",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 299,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_INT64",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 303,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_INT8",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 291,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_UINT16",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 307,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_UINT32",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 307,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_UINT64",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 307,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_UINT8",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 307,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MIN_VALUE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/limits_widget.rb",
+        "line": 56,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "MONITOR_LIMITS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/script_runner/script_runner_config.rb",
+        "line": 29,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      },
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1079,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      }
+    ]
+  },
+  {
+    "keyword": "MULTITOOL_END",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 71,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"MULTITOOL_END\")"
+      }
+    ]
+  },
+  {
+    "keyword": "MULTITOOL_START",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 63,
+        "accepted_form": "parser.verify_num_parameters(1, 2, \"MULTITOOL_START <Button Text> <Icon Filename (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "NEG_INFINITY",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 327,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "NEW_COLUMN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 137,
+        "accepted_form": "parser.verify_num_parameters(0, 0, 'NEW_COLUMN')"
+      }
+    ]
+  },
+  {
+    "keyword": "NIL",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 234,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 270,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "NONE",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 81,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 255,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "NO_PDF",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 307,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "NULL",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 234,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 270,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "NUM_COLUMNS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 107,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "OPTION",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 194,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 221,
+        "accepted_form": "parser.verify_num_parameters(2, nil, \"#{keyword} <Option Name> <Option Value 1> <Option Value 2 (optional)> <etc>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ORIENTATION",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 94,
+        "accepted_form": "parser.verify_num_parameters(4, 4, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "OVERFLOW",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 582,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "OVERLAP",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 587,
+        "accepted_form": "parser.verify_num_parameters(0, 0, 'OVERLAP')"
+      }
+    ]
+  },
+  {
+    "keyword": "PACKET",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/data_viewer.rb",
+        "line": 694,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 118,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"PACKET <Packet Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PACKET_LOG_WRITER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 82,
+        "accepted_form": "parser.verify_num_parameters(2, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "PACKET_TIMEFORMATTED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/api.rb",
+        "line": 354,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "PACKET_TIMESECONDS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/api.rb",
+        "line": 360,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "PADDING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 162,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "PAGE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 297,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Filename>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PARAMETER",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 360,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 109,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "PATH",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 247,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "PAUSE_ON_ERROR",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/script_runner/script_runner_config.rb",
+        "line": 26,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <TRUE or FALSE>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1025,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PAUSE_ON_RED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/script_runner/script_runner_config.rb",
+        "line": 32,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      },
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1083,
+        "accepted_form": "parser.verify_num_parameters(0, 0, keyword)"
+      }
+    ]
+  },
+  {
+    "keyword": "PDF_BOTTOM_MARGIN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 340,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Margin in mm>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PDF_COVER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 312,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"#{keyword} <Cover html.erb file> <Title Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PDF_FOOTER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 329,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"#{keyword} <Footer html.erb file> <Title Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PDF_HEADER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 323,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"#{keyword} <Header html.erb file> <Title Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PDF_SIDE_MARGIN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 345,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Margin in mm>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PDF_TOC",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 318,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PDF_TOP_MARGIN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 335,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Margin in mm>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "PLOT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/tabbed_plots_tool/tabbed_plots_config.rb",
+        "line": 99,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"PLOT <Plot Type>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "POINTS_PLOTTED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/tabbed_plots_tool/tabbed_plots_config.rb",
+        "line": 149,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"POINTS_PLOTTED <Points Plotted>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "POINTS_SAVED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/tabbed_plots_tool/tabbed_plots_config.rb",
+        "line": 135,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"POINTS_SAVED <Points Saved>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "POINT_SIZE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 124,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"POINT_SIZE <0 or more>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "POLY_READ_CONVERSION",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 212,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 457,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 118,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "POLY_WRITE_CONVERSION",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 457,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "PORT",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 226,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "POSITION",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 69,
+        "accepted_form": "parser.verify_num_parameters(3, 3, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "POS_INFINITY",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 325,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "PREFERRED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/spacer_widget.rb",
+        "line": 40,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "PROCESSOR",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 390,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "PROTOCOL",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 194,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 225,
+        "accepted_form": "parser.verify_num_parameters(2, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "R",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/text_component.rb",
+        "line": 46,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RAW",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 99,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 201,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"FULL_COLUMN_NAMES\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 243,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 196,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RAW_AVG",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 103,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RAW_MAX",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 103,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RAW_MIN",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 103,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RAW_STDDEV",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/lib/dart_decom_query.rb",
+        "line": 103,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "READ_CONVERSION",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 212,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 438,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 118,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RECEIVED_COUNT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/api.rb",
+        "line": 378,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RECEIVED_TIMEFORMATTED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/api.rb",
+        "line": 366,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RECEIVED_TIMESECONDS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/api.rb",
+        "line": 372,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "RECONNECT_DELAY",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 194,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 207,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Delay in Seconds>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "REFRESH_RATE_HZ",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/tabbed_plots_tool/tabbed_plots_config.rb",
+        "line": 156,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"REFRESH_RATE_HZ <Refresh Rate in Hz>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "REQUIRE",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/target.rb",
+        "line": 131,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "REQUIRED",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 535,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "REQUIRE_UTILITY",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 999,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"LOAD_UTILITY <filename>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "RESULTS_WRITER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/test_runner/test_runner.rb",
+        "line": 1008,
+        "accepted_form": "parser.verify_num_parameters(1, nil, \"RESULTS_WRITER <filename> <class specific options>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "ROTATION_X",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 74,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "ROTATION_Y",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 79,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "ROTATION_Z",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 84,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "ROUTE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 255,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "ROUTER",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 240,
+        "accepted_form": "parser.verify_num_parameters(2, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "ROUTER_LOG_RAW",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 194,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 216,
+        "accepted_form": "parser.verify_num_parameters(0, nil, \"#{keyword} <Raw Logger Class File (optional)> <Raw Logger Parameters (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "S",
+    "sources": [
+      {
+        "file": "lib/cosmos/win32/win32_main.rb",
+        "line": 43,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "SCREEN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/screen.rb",
+        "line": 309,
+        "accepted_form": "parser.verify_num_parameters(3, 4, \"#{keyword} <Width or AUTO> <Height or AUTO> <Polling Period> <FIXED>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 76,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 168,
+        "accepted_form": "parser.verify_num_parameters(1, 3, 'SCREEN <Filename> <X Position (optional)> <Y Position (optional)>')"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvas_clickable.rb",
+        "line": 40,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "SECONDS_PLOTTED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/tabbed_plots_tool/tabbed_plots_config.rb",
+        "line": 142,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"SECONDS_PLOTTED <Seconds Plotted>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SECTION",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 355,
+        "accepted_form": "parser.verify_num_parameters(2, 3, \"#{keyword} <Filename> <output: ALL, HTML, or PDF> <Title (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SEG_POLY_READ_CONVERSION",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 465,
+        "accepted_form": "parser.verify_num_parameters(2, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "SEG_POLY_WRITE_CONVERSION",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 476,
+        "accepted_form": "parser.verify_num_parameters(2, nil, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "SELECT_COMMAND",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 163,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "SELECT_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 201,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 339,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "SELECT_PARAMETER",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 201,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 339,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 109,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "SELECT_TABLE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 98,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "SELECT_TELEMETRY",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 163,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "SETTING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/screen.rb",
+        "line": 342,
+        "accepted_form": "parser.verify_num_parameters(1, nil, \"#{keyword} <Setting Name> <Setting Values... (optional)>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 76,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "SHARE_COLUMN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 192,
+        "accepted_form": "parser.verify_num_parameters(1, 2, \"SHARE_COLUMN <Item Name> <Data Type (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SHARE_COLUMNS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 187,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"SHARE_COLUMNS\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SHOW_ABS_X_GRID_LABELS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 109,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"SHOW_ABS_X_GRID_LABELS <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SHOW_LEGEND",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 134,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"SHOW_LEGEND <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SHOW_LIMITS_LINES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 176,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"SHOW_LIMITS_LINES <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SHOW_LINES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 129,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"SHOW_LINES <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SHOW_ON_STARTUP",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 174,
+        "accepted_form": "parser.verify_num_parameters(0, 0, 'SHOW_ON_STARTUP')"
+      }
+    ]
+  },
+  {
+    "keyword": "SHOW_X_GRID_LINES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 114,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"SHOW_X_GRID_LINES <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "SHOW_Y_GRID_LINES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 119,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"SHOW_Y_GRID_LINES <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "STALENESS_SECONDS",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 338,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Value in Seconds>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "STARTCMDLOG",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/cmd_tlm_server_interface.rb",
+        "line": 101,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "STARTLOGGING",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/cmd_tlm_server_interface.rb",
+        "line": 97,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "STARTTLMLOG",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/cmd_tlm_server_interface.rb",
+        "line": 104,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "STATE",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 212,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 433,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 118,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "STAY_ON_TOP",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/screen.rb",
+        "line": 368,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "STDDEV",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 266,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"TEXT <Column Name> <Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "STL_FILE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 29,
+        "accepted_form": "parser.verify_num_parameters(1, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "STOPCMDLOG",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/cmd_tlm_server_interface.rb",
+        "line": 110,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "STOPLOGGING",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/cmd_tlm_server_interface.rb",
+        "line": 107,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "STOPPED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 277,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "STOPTLMLOG",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/cmd_tlm_server_interface.rb",
+        "line": 113,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "STRUCT",
+    "sources": [
+      {
+        "file": "lib/cosmos/interfaces/serial_interface.rb",
+        "line": 86,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "SUBSETTING",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/screen.rb",
+        "line": 350,
+        "accepted_form": "parser.verify_num_parameters(2, nil, \"#{keyword} <Widget Index (0..?)> <Setting Name> <Setting Values... (optional)>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 76,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "SYSTEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 299,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 317,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 362,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 380,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 425,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/dart/spec/dart/dart_database_cleaner_spec.rb",
+        "line": 443,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "TAB",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/tabbed_plots_tool/tabbed_plots_config.rb",
+        "line": 92,
+        "accepted_form": "parser.verify_num_parameters(0, 1, \"TAB <Tab Text (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "TABLE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 92,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "TABLEFILE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 85,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "TARGET",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 156,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Packet Log Writer Name>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 179,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Target Name>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 350,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Target Name>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 109,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"TARGET <Target Name>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/tlm_viewer_config.rb",
+        "line": 163,
+        "accepted_form": "parser.verify_num_parameters(1, 1, 'TARGET <Target Name>')"
+      }
+    ]
+  },
+  {
+    "keyword": "TARGET_COMPONENT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/data_viewer.rb",
+        "line": 670,
+        "accepted_form": "parser.verify_num_parameters(1, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "TARGET_PAGES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 302,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Filename Postfix>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "TELEMETRY",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 157,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      },
+      {
+        "file": "lib/cosmos/system/target.rb",
+        "line": 174,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "TEXT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 276,
+        "accepted_form": "parser.verify_num_parameters(2, 2, \"TEXT <Column Name> <Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "TEXTALIGN",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/labelled_widget.rb",
+        "line": 47,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/labelvalue_widget.rb",
+        "line": 48,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 160,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "TEXTCOLOR",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/labelled_widget.rb",
+        "line": 49,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/labelvalue_widget.rb",
+        "line": 50,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 173,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "TEXTURE_MAPPED_SPHERE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 47,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "TIME_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 121,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"TIME_ITEM <Time Item Name>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 149,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"TIME_ITEM <Time Item Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "TIME_ZONE_UTC",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 346,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"#{keyword}\")"
+      }
+    ]
+  },
+  {
+    "keyword": "TIP_TEXT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 54,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "TITLE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/cmd_tlm_server/cmd_tlm_server_config.rb",
+        "line": 77,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Title Text>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 103,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"TITLE <Title Text>\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 90,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"TITLE <Title Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "TLM_SECTION",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/handbook_creator/handbook_creator_config.rb",
+        "line": 367,
+        "accepted_form": "parser.verify_num_parameters(2, 3, \"#{keyword} <Filename> <output: ALL, HTML, or PDF> <Title (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "TLM_UNIQUE_ID_MODE",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/target.rb",
+        "line": 191,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "TOOL",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 60,
+        "accepted_form": "parser.verify_num_parameters(1, 2, \"MULTITOOL_START <Button Text> <Icon Filename (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "TOOL_FONT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/launcher/launcher_config.rb",
+        "line": 93,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "TRUE",
+    "sources": [
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 249,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/config/config_parser.rb",
+        "line": 266,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasimagevalue_widget.rb",
+        "line": 84,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/utilities/csv.rb",
+        "line": 58,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/utilities/csv.rb",
+        "line": 68,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "UNCHECKED",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/checkbutton_widget.rb",
+        "line": 28,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/radiobutton_widget.rb",
+        "line": 29,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "UNEDITABLE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 154,
+        "accepted_form": "parser.verify_num_parameters(0, 0, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "UNIQUE_IGNORE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 220,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"UNIQUE_IGNORE\")"
+      }
+    ]
+  },
+  {
+    "keyword": "UNIQUE_ONLY",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 215,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"UNIQUE_ONLY\")"
+      }
+    ]
+  },
+  {
+    "keyword": "UNITS",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 521,
+        "accepted_form": "parser.verify_num_parameters(2, 2, usage)"
+      }
+    ]
+  },
+  {
+    "keyword": "UNIX_EPOCH_X_VALUES",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 167,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"UNIX_EPOCH_X_VALUES <TRUE or FALSE>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "UTC_TIME",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 172,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "VALUE_EQ",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 87,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 118,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "VALUE_GT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 89,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 120,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "VALUE_GTEQ",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 91,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 122,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "VALUE_LT",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 93,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 124,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "VALUE_LTEQ",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 95,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/canvasvalue_widget.rb",
+        "line": 126,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "VALUE_TYPE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/housekeeping_data_object.rb",
+        "line": 131,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"VALUE_TYPE <RAW or CONVERTED>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "WIDTH",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_viewer/widgets/widget.rb",
+        "line": 190,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "WITH_UNITS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 201,
+        "accepted_form": "parser.verify_num_parameters(0, 0, \"FULL_COLUMN_NAMES\")"
+      },
+      {
+        "file": "lib/cosmos/tools/tlm_extractor/tlm_extractor_config.rb",
+        "line": 243,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "WRITE_CONVERSION",
+    "sources": [
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 212,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/packets/packet_config.rb",
+        "line": 438,
+        "accepted_form": "parser.verify_num_parameters(1, nil, usage)"
+      },
+      {
+        "file": "lib/cosmos/tools/table_manager/table_config.rb",
+        "line": 118,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "X",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/opengl_builder.rb",
+        "line": 196,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "X_AXIS_TITLE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 95,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"X_AXIS_LABEL <Label Text>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "X_CSRF_TOKEN",
+    "sources": [
+      {
+        "file": "lib/cosmos/system/system.rb",
+        "line": 392,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"#{keyword} <Token>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "X_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 127,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"X_ITEM <X Item Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "X_VALUE_TYPE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 158,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"X_VALUE_TYPE <RAW or CONVERTED>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "Y",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/data_viewer/text_component.rb",
+        "line": 44,
+        "accepted_form": null
+      },
+      {
+        "file": "lib/cosmos/tools/opengl_builder/opengl_builder.rb",
+        "line": 206,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "Y_AXIS",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/linegraph_data_object.rb",
+        "line": 87,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"Y_AXIS <LEFT or RIGHT>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "Y_AXIS_TITLE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/plots/linegraph_plot.rb",
+        "line": 100,
+        "accepted_form": "parser.verify_num_parameters(1, 2, \"Y_AXIS_LABEL <Label Text> <LEFT or RIGHT (optional)>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "Y_ITEM",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 138,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"Y_ITEM <Y Item Name>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "Y_OFFSET",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/linegraph_data_object.rb",
+        "line": 82,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"Y_OFFSET <Offset Value>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "Y_VALUE_TYPE",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/tlm_grapher/data_objects/xy_data_object.rb",
+        "line": 168,
+        "accepted_form": "parser.verify_num_parameters(1, 1, \"Y_VALUE_TYPE <RAW or CONVERTED>\")"
+      }
+    ]
+  },
+  {
+    "keyword": "Z",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/opengl_builder.rb",
+        "line": 216,
+        "accepted_form": null
+      }
+    ]
+  },
+  {
+    "keyword": "ZOOM",
+    "sources": [
+      {
+        "file": "lib/cosmos/tools/opengl_builder/scene_config.rb",
+        "line": 89,
+        "accepted_form": "parser.verify_num_parameters(1, 1, usage)"
+      }
+    ]
+  }
+]
