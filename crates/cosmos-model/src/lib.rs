@@ -77,6 +77,7 @@ pub struct ValueConstraints {
     pub minimum: Option<String>,
     pub maximum: Option<String>,
     pub default_value: Option<String>,
+    pub default_value_quoted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -974,12 +975,14 @@ fn value_constraints(
             minimum: statement.arguments.get(start).cloned(),
             maximum: statement.arguments.get(start + 1).cloned(),
             default_value: statement.arguments.get(start + 2).cloned(),
+            default_value_quoted: statement.quoted_arguments.get(start + 2) == Some(&true),
         }
     } else {
         ValueConstraints {
             minimum: None,
             maximum: None,
             default_value: statement.arguments.get(start).cloned(),
+            default_value_quoted: statement.quoted_arguments.get(start) == Some(&true),
         }
     }
 }
@@ -1102,7 +1105,11 @@ fn parse_item_metadata(
                 match statement.keyword.as_str() {
                     "MINIMUM_VALUE" => item.constraints.minimum = Some(value),
                     "MAXIMUM_VALUE" => item.constraints.maximum = Some(value),
-                    _ => item.constraints.default_value = Some(value),
+                    _ => {
+                        item.constraints.default_value = Some(value);
+                        item.constraints.default_value_quoted =
+                            statement.quoted_arguments.first() == Some(&true);
+                    }
                 }
             }
             "DESCRIPTION" => {
@@ -2632,6 +2639,35 @@ mod tests {
         assert_eq!(packet.items[1].array_size_bits, Some(-8));
         assert_eq!(packet.items[1].array_length, None);
         assert!(packet.items.iter().all(|item| item.description.is_none()));
+    }
+
+    #[test]
+    fn preserves_quoted_and_binary_string_defaults() {
+        let result = parse_packet_file(
+            "defaults.txt",
+            "COMMAND INST DEFAULTS BIG_ENDIAN\n\
+             APPEND_PARAMETER BINARY 32 STRING 0xDEADBEEF\n\
+             APPEND_PARAMETER TEXT 80 STRING \"0xDEADBEEF\"\n\
+             APPEND_PARAMETER OVERRIDE 80 STRING \"initial\"\n\
+             DEFAULT_VALUE 0xDEADBEEF\n",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        let items = &result.packets[0].items;
+        assert_eq!(
+            items[0].constraints.default_value.as_deref(),
+            Some("0xDEADBEEF")
+        );
+        assert!(!items[0].constraints.default_value_quoted);
+        assert_eq!(
+            items[1].constraints.default_value.as_deref(),
+            Some("0xDEADBEEF")
+        );
+        assert!(items[1].constraints.default_value_quoted);
+        assert_eq!(
+            items[2].constraints.default_value.as_deref(),
+            Some("0xDEADBEEF")
+        );
+        assert!(!items[2].constraints.default_value_quoted);
     }
 
     #[test]

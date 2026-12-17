@@ -30,6 +30,7 @@ pub enum DiagnosticSeverity {
 pub struct ConfigStatement {
     pub keyword: String,
     pub arguments: Vec<String>,
+    pub quoted_arguments: Vec<bool>,
     pub location: SourceLocation,
 }
 
@@ -128,6 +129,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
         }
 
         let mut tokens = Vec::new();
+        let mut quoted = Vec::new();
         let mut index = line.len() - trimmed.len();
         let chars: Vec<char> = line.chars().collect();
 
@@ -181,11 +183,13 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                     break;
                 }
                 tokens.push(value);
+                quoted.push(true);
             } else {
                 while index < chars.len() && !chars[index].is_whitespace() && chars[index] != '#' {
                     index += 1;
                 }
                 tokens.push(chars[start..index].iter().collect());
+                quoted.push(false);
             }
         }
 
@@ -212,6 +216,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
             document.statements.push(ConfigStatement {
                 keyword: keyword.clone(),
                 arguments: tokens[1..].to_vec(),
+                quoted_arguments: quoted[1..].to_vec(),
                 location: SourceLocation {
                     path: path.to_path_buf(),
                     line: line_number,
@@ -1267,6 +1272,8 @@ mod tests {
         );
         assert!(document.diagnostics.is_empty());
         assert_eq!(document.statements[0].arguments, ["A title # value"]);
+        assert_eq!(document.statements[0].quoted_arguments, [true]);
+        assert_eq!(document.statements[1].quoted_arguments, [false, false]);
         assert_eq!(document.statements[0].location.line, 1);
         assert_eq!(document.statements[1].location.column, 1);
     }

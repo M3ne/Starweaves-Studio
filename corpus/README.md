@@ -33,7 +33,8 @@ data; the Rust loader does not execute those bodies. Configuration target sets
 and selected packet/item metadata are checked against Ruby-generated records.
 The packet-model snapshots cover both fixtures, comparing packet membership,
 descriptions, byte order, lengths, and item layout, identifiers, required flags,
-states, units, and formats.
+defaults, explicit numeric bounds, states, units, and formats. Symbolic bounds
+such as `MIN` and `MAX` are retained in the model but not yet compared.
 These snapshot fields currently match for both fixtures, including generated
 SYSTEM META and telemetry time/count items. The snapshots do not yet compare
 every model field or malformed-input diagnostic. Run

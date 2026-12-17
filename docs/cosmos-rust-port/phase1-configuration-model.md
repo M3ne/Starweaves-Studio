@@ -15,8 +15,8 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
 
 ### `cosmos-config`
 
-- `parse_document` tokenizes statements, quoted arguments and comments, and
-  retains generic Ruby conversion blocks as source text.
+- `parse_document` tokenizes statements, preserves which arguments were
+  quoted, and retains generic Ruby conversion blocks as source text.
 - `load_project` discovers the system file, targets and aliases, and global
   and target-local tool configuration. Simple tool `render` partials are
   expanded with the included file's source location.
@@ -32,7 +32,8 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
 - Models retain item layout, types, descriptions, constraints, states,
   limits, conversions, processors, metadata and source statements. Array
   `array_size_bits` preserves the signed source size; `array_length` is an
-  element count only for positive fixed-size arrays.
+  element count only for positive fixed-size arrays. Default-value quote
+  information distinguishes literal text from an unquoted binary hex value.
 - Packet templates support the fixture's target-name interpolation, numeric
   loops and simple partial renders. Unsupported template constructs produce
   diagnostics; arbitrary Ruby is not evaluated.
@@ -63,14 +64,16 @@ python -m unittest discover -s scripts -p "test_*.py"
 ```
 
 The packet snapshot test compares both fixtures against Ruby-generated packet
-membership, descriptions, byte order, lengths, item layout, states, units and
-formats, plus identifier values and required flags. The corpus README and Phase 0 documentation explain regeneration of
-the pinned baseline; Ruby is a test baseline, not a Rust runtime dependency.
+membership, descriptions, byte order, lengths, item layout, states, units,
+formats, identifier values, required flags, defaults and explicit numeric
+bounds. Symbolic bounds are not yet compared. The corpus README and Phase 0
+documentation explain baseline regeneration; Ruby is not a Rust runtime
+dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Compare defaults, constraints, conversions, limits,
-   processors and other model fields with independently generated baselines.
+1. Compare symbolic bounds, conversions, limits, processors and other model
+   fields with independently generated baselines.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
 3. Validate generated and overridden objects beyond the two fixtures,

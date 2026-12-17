@@ -14,6 +14,17 @@ require "cosmos"
 _, error = Cosmos::System.load_configuration
 raise error if error
 
+def snapshot_default(value)
+  case value
+  when String
+    { "bytes_hex" => value.unpack1("H*") }
+  when Array
+    value.map { |element| snapshot_default(element) }
+  else
+    value
+  end
+end
+
 packets = []
 { "COMMAND" => Cosmos::System.commands, "TELEMETRY" => Cosmos::System.telemetry }.each do |kind, collection|
   collection.target_names.sort.each do |target|
@@ -35,6 +46,9 @@ packets = []
             "array_size" => item.array_size,
             "id_value" => item.id_value,
             "required" => item.required,
+            "default" => snapshot_default(item.default),
+            "minimum" => item.range && item.range.first,
+            "maximum" => item.range && item.range.last,
             "states" => item.states,
             "units" => item.units,
             "units_full" => item.units_full,
