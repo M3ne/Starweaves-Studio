@@ -1868,10 +1868,7 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
             .find(|declaration| declaration.substitute_name.as_deref() == Some(name.as_str()))
             .map(|declaration| declaration.name.as_str())
             .unwrap_or(name);
-        let cmd_tlm_directory = target.path.parent().map_or_else(
-            || config.root.join("targets").join(name).join("cmd_tlm"),
-            |parent| parent.join("cmd_tlm"),
-        );
+        let cmd_tlm_directory = target.directory.join("cmd_tlm");
         let mut packet_files = Vec::new();
 
         packet_files.extend(
@@ -1888,24 +1885,48 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
         );
 
         if packet_files.is_empty() {
-            if let Ok(entries) = fs::read_dir(&cmd_tlm_directory) {
-                let mut defaults: Vec<PathBuf> = entries
-                    .flatten()
-                    .map(|entry| entry.path())
-                    .filter(|path| {
-                        path.extension().and_then(|extension| extension.to_str()) == Some("txt")
-                            && !path
-                                .file_name()
-                                .and_then(|file_name| file_name.to_str())
-                                .is_some_and(|file_name| file_name.starts_with('_'))
-                            && !path
-                                .file_name()
-                                .and_then(|file_name| file_name.to_str())
-                                .is_some_and(|file_name| file_name == "limits_groups.txt")
-                    })
-                    .collect();
-                defaults.sort();
-                packet_files.extend(defaults);
+            match fs::read_dir(&cmd_tlm_directory) {
+                Ok(entries) => {
+                    let mut defaults = Vec::new();
+                    for entry in entries {
+                        match entry {
+                            Ok(entry) => {
+                                let path = entry.path();
+                                if path.extension().and_then(|extension| extension.to_str())
+                                    == Some("txt")
+                                    && !path
+                                        .file_name()
+                                        .and_then(|file_name| file_name.to_str())
+                                        .is_some_and(|file_name| {
+                                            file_name.starts_with('_')
+                                                || file_name == "limits_groups.txt"
+                                        })
+                                {
+                                    defaults.push(path);
+                                }
+                            }
+                            Err(exception) => diagnostics.push(diagnostic(
+                                format!("cannot discover packet definition: {exception}"),
+                                SourceLocation {
+                                    path: cmd_tlm_directory.clone(),
+                                    line: 1,
+                                    column: 1,
+                                },
+                            )),
+                        }
+                    }
+                    defaults.sort();
+                    packet_files.extend(defaults);
+                }
+                Err(exception) if exception.kind() == std::io::ErrorKind::NotFound => {}
+                Err(exception) => diagnostics.push(diagnostic(
+                    format!("cannot discover packet definitions: {exception}"),
+                    SourceLocation {
+                        path: cmd_tlm_directory.clone(),
+                        line: 1,
+                        column: 1,
+                    },
+                )),
             }
         }
 
@@ -2243,9 +2264,7 @@ fn load_limits_groups(
         return Vec::new();
     };
     let path = system_target
-        .path
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
+        .directory
         .join("cmd_tlm")
         .join("limits_groups.txt");
     if !path.is_file() {
@@ -4118,7 +4137,7 @@ mod tests {
                     .config
                     .targets
                     .values()
-                    .all(|target| target.path.is_file()),
+                    .all(|target| target.path.as_ref().is_some_and(|path| path.is_file())),
                 "{project_name}: every target model should resolve to a source file"
             );
         }

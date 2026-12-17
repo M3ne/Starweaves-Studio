@@ -1,5 +1,6 @@
 use cosmos_config::{
     parse_document, ConfigStatement, DiagnosticSeverity, RawConfigBlock, SourceLocation,
+    TargetOrigin,
 };
 use cosmos_model::{
     load_project_model, parse_packet_file_resolved, ConversionDefinition, ModelOrigin, PacketKind,
@@ -61,7 +62,7 @@ fn loaded_fixtures_have_source_locations_for_model_objects() {
             assert_statement(statement);
         }
         for target in project.config.targets.values() {
-            assert!(target.path.is_file());
+            assert!(target.path.as_ref().is_some_and(|path| path.is_file()));
             for statement in &target.statements {
                 assert_statement(statement);
             }
@@ -750,6 +751,8 @@ fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
 
     let loaded = load_project_model(&root);
     fs::write(&system, "DECLARE_TARGET INST\n").expect("remove SYSTEM declaration");
+    fs::write(&system_target, "").expect("clear SYSTEM target configuration");
+    fs::remove_file(&system_meta).expect("remove invalid SYSTEM metadata");
     let without_system_target = load_project_model(&root);
     fs::remove_dir_all(&root).expect("remove isolated project");
     assert!(loaded.project.is_some());
@@ -817,10 +820,185 @@ fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
     assert_eq!(missing.location.path, system);
     assert_eq!((missing.location.line, missing.location.column), (1, 1));
     let project = without_system_target.project.unwrap();
-    assert!(!project.targets.contains_key("SYSTEM"));
+    assert!(project.targets.contains_key("SYSTEM"));
     for kind in [PacketKind::Telemetry, PacketKind::Command] {
         assert!(project.packets.iter().any(|packet| packet.kind == kind
             && packet.target == "SYSTEM"
             && packet.name == "META"));
+    }
+}
+
+#[test]
+fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "starweaves-implicit-system-{}-{nonce}",
+        std::process::id()
+    ));
+    let system = root.join("system").join("system.txt");
+    let directory = root.join("targets").join("SYSTEM");
+    let target_file = directory.join("target.txt");
+    let meta = directory.join("cmd_tlm").join("meta.txt");
+    let groups = directory.join("cmd_tlm").join("limits_groups.txt");
+    let tool = directory.join("tools").join("example").join("example.txt");
+    fs::create_dir_all(system.parent().unwrap()).unwrap();
+    fs::write(&system, " \u{2003}AUTO_DECLARE_TARGETS\n").unwrap();
+
+    let missing_directory = load_project_model(&root);
+    let discovery = missing_directory
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.contains("cannot discover targets"))
+        .expect("missing targets directory diagnostic");
+    assert_eq!(discovery.location.path, system);
+    assert_eq!((discovery.location.line, discovery.location.column), (1, 3));
+    let project = missing_directory.project.unwrap();
+    let implicit = &project.config.targets["SYSTEM"];
+    assert_eq!(implicit.path, None);
+    assert_eq!(implicit.directory, directory);
+    assert_eq!(implicit.location.path, system);
+    assert_eq!((implicit.location.line, implicit.location.column), (1, 1));
+    assert_eq!(
+        implicit.origin,
+        TargetOrigin::Implicit {
+            location: SourceLocation {
+                path: system.clone(),
+                line: 1,
+                column: 1
+            }
+        }
+    );
+    assert_eq!(project.targets["SYSTEM"].packets.len(), 2);
+    assert!(project.targets["SYSTEM"].packets.iter().any(|packet| {
+        packet.kind == PacketKind::Telemetry && packet.origin == ModelOrigin::SystemMetaTelemetry
+    }));
+
+    fs::create_dir_all(&directory).unwrap();
+    let invalid_packet_directory = directory.join("cmd_tlm");
+    fs::write(&invalid_packet_directory, "not a directory").unwrap();
+    let invalid_directory = load_project_model(&root);
+    let discovery = invalid_directory
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic
+                .message
+                .contains("cannot discover packet definitions")
+        })
+        .expect("invalid packet directory diagnostic");
+    assert_eq!(discovery.location.path, invalid_packet_directory);
+    assert_eq!((discovery.location.line, discovery.location.column), (1, 1));
+    fs::remove_file(&invalid_packet_directory).unwrap();
+
+    for (path, contents) in [
+            (&meta, "TELEMETRY SYSTEM META BIG_ENDIAN\n  APPEND_ID_ITEM PKTID 8 UINT 1\n  APPEND_ITEM CONFIG 256 STRING\n  APPEND_ITEM COSMOS_VERSION 240 STRING\n  APPEND_ITEM USER_VERSION 240 STRING\n  APPEND_ITEM RUBY_VERSION 240 STRING\n"),
+            (&groups, "LIMITS_GROUP META_GROUP\n  LIMITS_GROUP_ITEM SYSTEM META PKTID\n"),
+            (&tool, "TITLE \"System tool\"\n"),
+        ] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, contents).unwrap();
+        }
+    let no_target_file = load_project_model(&root);
+    assert!(
+        no_target_file.diagnostics.is_empty(),
+        "{:?}",
+        no_target_file.diagnostics
+    );
+    let project = no_target_file.project.unwrap();
+    let target = &project.targets["SYSTEM"];
+    assert_eq!(target.config.path, None);
+    assert_eq!(target.packets.len(), 2);
+    assert!(target
+        .packets
+        .iter()
+        .any(|packet| packet.kind == PacketKind::Telemetry
+            && packet.origin == ModelOrigin::Source
+            && packet.location.path == meta));
+    assert_eq!(project.limits_groups.len(), 1);
+    assert!(project
+        .config
+        .tools
+        .iter()
+        .any(|entry| entry.path == tool && entry.target.as_deref() == Some("SYSTEM")));
+
+    fs::write(&system, "DECLARE_TARGET SYSTEM\n").unwrap();
+    let explicit_without_file = load_project_model(&root);
+    assert!(
+        explicit_without_file.diagnostics.is_empty(),
+        "{:?}",
+        explicit_without_file.diagnostics
+    );
+    let target = &explicit_without_file.project.unwrap().config.targets["SYSTEM"];
+    assert_eq!(target.path, None);
+    assert_eq!(target.origin, TargetOrigin::Configured);
+    assert_eq!(target.location.path, system);
+    assert_eq!((target.location.line, target.location.column), (1, 1));
+
+    fs::write(&system, "AUTO_DECLARE_TARGETS\n").unwrap();
+    fs::write(&target_file, "TELEMETRY meta.txt\n").unwrap();
+    let with_target_file = load_project_model(&root);
+    assert!(
+        with_target_file.diagnostics.is_empty(),
+        "{:?}",
+        with_target_file.diagnostics
+    );
+    let target = &with_target_file.project.unwrap().config.targets["SYSTEM"];
+    assert_eq!(target.path.as_ref(), Some(&target_file));
+    assert_eq!(target.location.path, target_file);
+    assert!(matches!(target.origin, TargetOrigin::Implicit { .. }));
+    assert_eq!(target.telemetry_files, ["meta.txt"]);
+
+    fs::write(&system, "DECLARE_TARGET SYSTEM\n").unwrap();
+    let explicit = load_project_model(&root);
+    assert!(
+        explicit.diagnostics.is_empty(),
+        "{:?}",
+        explicit.diagnostics
+    );
+    assert_eq!(
+        explicit.project.unwrap().config.targets["SYSTEM"].origin,
+        TargetOrigin::Configured
+    );
+
+    let alias_directory = root.join("targets").join("INST");
+    let alias_meta = alias_directory.join("cmd_tlm").join("meta.txt");
+    fs::create_dir_all(alias_meta.parent().unwrap()).unwrap();
+    fs::write(alias_directory.join("target.txt"), "TELEMETRY meta.txt\n").unwrap();
+    fs::write(
+        &alias_meta,
+        fs::read_to_string(&meta).unwrap().replace("SYSTEM", "INST"),
+    )
+    .unwrap();
+    fs::write(&system, "DECLARE_TARGET INST SYSTEM\n").unwrap();
+    let aliased = load_project_model(&root);
+    assert!(aliased.diagnostics.is_empty(), "{:?}", aliased.diagnostics);
+    let project = aliased.project.unwrap();
+    assert_eq!(project.config.targets["SYSTEM"].directory, alias_directory);
+    assert_eq!(
+        project.config.targets["SYSTEM"].origin,
+        TargetOrigin::Configured
+    );
+    assert!(project.targets["SYSTEM"]
+        .packets
+        .iter()
+        .any(|packet| packet.kind == PacketKind::Telemetry && packet.location.path == alias_meta));
+    fs::remove_dir_all(&root).expect("remove isolated project");
+}
+
+#[test]
+fn ruby_like_packet_lines_are_diagnosed_at_their_source() {
+    let source = "TELEMETRY INST STATUS BIG_ENDIAN\n \u{2003}if true\n  value\n";
+    let result = parse_packet_file_resolved("packet.txt", source, "INST");
+    assert_eq!(result.diagnostics.len(), 2, "{:?}", result.diagnostics);
+    for (index, diagnostic) in result.diagnostics.iter().enumerate() {
+        assert!(diagnostic.message.contains("unknown packet keyword"));
+        assert_eq!(diagnostic.location.path, Path::new("packet.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (index + 2, 3)
+        );
     }
 }

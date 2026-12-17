@@ -20,9 +20,18 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
 - `load_project` discovers the system file, targets and aliases, and global
   and target-local tool configuration. Simple tool `render` partials are
   expanded with the included file's source location.
+- A `SYSTEM` target is created implicitly if no effective target has that
+  name. Existing target configuration, packet definitions and tools are
+  loaded from its directory. Like Ruby, a target directory can exist without
+  `target.txt`; `TargetConfig.path` is then `None` and `directory` still
+  identifies its files. `TargetOrigin::Implicit` identifies implicit targets.
+  Automatic packet discovery currently scans only the immediate `cmd_tlm`
+  directory, unlike Ruby's recursive discovery.
 - Diagnostics identify the source path, line and column. Keyword recognition
   and selected argument counts are validated, but recognition does not mean
-  every tool's semantics or context-dependent arity are implemented.
+  every tool's semantics or context-dependent arity are implemented. Unsupported
+  ERB in configuration statements and Ruby-like lines outside conversion blocks
+  are diagnosed rather than silently discarded.
 
 ### `cosmos-model`
 
@@ -80,7 +89,10 @@ location of an earlier effective value. A missing tool partial is reported at
 its render declaration, with the missing path in the message. Other missing
 project or packet files use the missing path with line and column set to 1.
 
-System, target and tool configurations identify their source file by path.
+System and tool configurations identify their source file by path. A target's
+`location` points to its configuration file when present, its declaration or
+auto-discovery statement when no file exists, or the system file for a
+fileless implicit target. The implicit origin also points to the system file.
 Alias declarations retain their own location in the system configuration,
 while an alias target's path identifies the original target file. Generated
 reserved telemetry items and a command derived from valid `SYSTEM META`
@@ -100,6 +112,8 @@ and loops. End-to-end project tests cover missing files and diagnostics inside
 included tools. Tests also cover Unicode indentation, malformed constraint
 modifiers and errors following template substitutions. They do not
 exhaustively verify every malformed input or compare all diagnostics with Ruby.
+Unreadable target discovery reports the `AUTO_DECLARE_TARGETS` statement;
+packet-directory discovery errors report the affected directory.
 
 ## Verification
 
@@ -150,9 +164,7 @@ Nine Ruby-backed `SYSTEM META` cases compare packet fields and item layout,
 identifiers, descriptions and metadata for missing or invalid telemetry,
 conflicting commands, extensions, reserved items and overrides. The model
 does not execute Ruby's runtime metadata initialization or populate packet
-buffers. When a project has no `SYSTEM` target, generated packets are present
-in the project packet list, but Ruby's automatic target creation is not yet
-modeled.
+buffers.
 
 Numeric constraint resolution supports Ruby's named integer and float
 constants and `MIN`/`MAX` for supported item widths. Integer comparisons are
@@ -171,7 +183,7 @@ dependency.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
 3. Expand generated and overridden object comparisons beyond the covered
-   `SYSTEM META` cases, including Ruby's automatic `SYSTEM` target.
+   `SYSTEM META` cases and implicit-target tests.
 4. Extend source-location checks to remaining malformed and unsupported inputs,
    and decide/document support for remaining project template constructs and
    tool semantics.

@@ -86,14 +86,12 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
             continue;
         }
 
-        let mut line = source_line.to_string();
-        let first_word = line.split_whitespace().next();
-        if let Some(start) = line
-            .find("<%")
-            .filter(|_| !matches!(first_word, Some("COMMAND" | "TELEMETRY")))
-        {
+        let line = source_line;
+        if let Some(start) = line.find("<%") {
             document.diagnostics.push(error(
-                if line[start..].starts_with("<%=") {
+                if line[start..].starts_with("<%=") && !line[start + 3..].contains("%>") {
+                    "unterminated ERB expression"
+                } else if line[start..].starts_with("<%=") {
                     "unsupported ERB expression"
                 } else {
                     "unsupported ERB control expression"
@@ -106,79 +104,15 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
             ));
             continue;
         }
-        let mut original_columns = None;
-        if line.contains("<%") {
-            let mut cleaned = String::new();
-            let mut columns = Vec::new();
-            let mut column = 1;
-            let mut remaining = line.as_str();
-            let mut invalid = false;
-            while let Some(start) = remaining.find("<%") {
-                let literal = &remaining[..start];
-                cleaned.push_str(literal);
-                for _ in literal.chars() {
-                    columns.push(column);
-                    column += 1;
-                }
-                if !remaining[start..].starts_with("<%=") {
-                    document.diagnostics.push(error(
-                        "unsupported ERB control expression",
-                        SourceLocation {
-                            path: path.to_path_buf(),
-                            line: line_number,
-                            column,
-                        },
-                    ));
-                    invalid = true;
-                    break;
-                }
-                if let Some(end) = remaining[start + 3..].find("%>") {
-                    cleaned.push_str("template");
-                    columns.extend(std::iter::repeat(column).take("template".len()));
-                    column += remaining[start..start + 3 + end + 2].chars().count();
-                    remaining = &remaining[start + 3 + end + 2..];
-                } else {
-                    document.diagnostics.push(error(
-                        "unterminated ERB expression",
-                        SourceLocation {
-                            path: path.to_path_buf(),
-                            line: line_number,
-                            column,
-                        },
-                    ));
-                    invalid = true;
-                    break;
-                }
-            }
-            if invalid {
-                continue;
-            }
-            cleaned.push_str(remaining);
-            for _ in remaining.chars() {
-                columns.push(column);
-                column += 1;
-            }
-            original_columns = Some(columns);
-            line = cleaned;
-        }
 
         let trimmed = line.trim_start();
-        if trimmed.is_empty()
-            || trimmed.starts_with('#')
-            || matches!(
-                trimmed.split_whitespace().next(),
-                Some("if" | "else" | "elsif" | "end" | "unless" | "when" | "case" | "for")
-            )
-            || trimmed.starts_with("packet.get_item")
-            || trimmed == "value"
-            || trimmed.starts_with("value ")
-        {
+        if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
 
         let mut tokens = Vec::new();
         let mut quoted = Vec::new();
-        let mut index = first_column(&line) - 1;
+        let mut index = first_column(line) - 1;
         let chars: Vec<char> = line.chars().collect();
 
         while index < chars.len() {
@@ -225,9 +159,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                         location: SourceLocation {
                             path: path.to_path_buf(),
                             line: line_number,
-                            column: original_columns
-                                .as_ref()
-                                .map_or(start + 1, |columns| columns[start]),
+                            column: start + 1,
                         },
                     });
                     break;
@@ -258,7 +190,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                     location: SourceLocation {
                         path: path.to_path_buf(),
                         line: line_number,
-                        column: first_column(&line),
+                        column: first_column(line),
                     },
                     end_location: None,
                 });
@@ -270,7 +202,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                 location: SourceLocation {
                     path: path.to_path_buf(),
                     line: line_number,
-                    column: first_column(&line),
+                    column: first_column(line),
                 },
             });
         }
@@ -318,10 +250,37 @@ pub struct SystemConfig {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TargetConfig {
     pub name: String,
-    pub path: PathBuf,
+    pub path: Option<PathBuf>,
+    pub directory: PathBuf,
+    pub location: SourceLocation,
+    pub origin: TargetOrigin,
     pub command_files: Vec<String>,
     pub telemetry_files: Vec<String>,
     pub statements: Vec<ConfigStatement>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TargetOrigin {
+    Configured,
+    Implicit { location: SourceLocation },
+}
+
+fn target_without_file(
+    name: &str,
+    directory: PathBuf,
+    location: SourceLocation,
+    origin: TargetOrigin,
+) -> TargetConfig {
+    TargetConfig {
+        name: name.to_string(),
+        path: None,
+        directory,
+        location,
+        origin,
+        command_files: Vec::new(),
+        telemetry_files: Vec::new(),
+        statements: Vec::new(),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -644,7 +603,17 @@ fn parse_target(
     (
         TargetConfig {
             name: name.to_string(),
-            path: path.to_path_buf(),
+            path: Some(path.to_path_buf()),
+            directory: path
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .to_path_buf(),
+            location: SourceLocation {
+                path: path.to_path_buf(),
+                line: 1,
+                column: 1,
+            },
+            origin: TargetOrigin::Configured,
             command_files,
             telemetry_files,
             statements: document.statements,
@@ -1210,19 +1179,34 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
 
     let mut targets = HashMap::new();
     let mut target_names = Vec::new();
-    if system
+    if let Some(declaration) = system
         .statements
         .iter()
-        .any(|statement| statement.keyword == "AUTO_DECLARE_TARGETS")
+        .find(|statement| statement.keyword == "AUTO_DECLARE_TARGETS")
     {
-        if let Ok(entries) = fs::read_dir(config_root.join("targets")) {
-            for entry in entries.flatten() {
-                if entry.path().is_dir() {
-                    if let Some(name) = entry.file_name().to_str() {
-                        target_names.push(name.to_string());
+        match fs::read_dir(config_root.join("targets")) {
+            Ok(entries) => {
+                for entry in entries {
+                    match entry {
+                        Ok(entry) if entry.path().is_dir() => {
+                            if let Some(name) = entry.file_name().to_str() {
+                                if name != "SYSTEM" {
+                                    target_names.push(name.to_string());
+                                }
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(exception) => diagnostics.push(error(
+                            format!("cannot discover target: {exception}"),
+                            declaration.location.clone(),
+                        )),
                     }
                 }
             }
+            Err(exception) => diagnostics.push(error(
+                format!("cannot discover targets: {exception}"),
+                declaration.location.clone(),
+            )),
         }
     }
     for declaration in &system.targets {
@@ -1232,8 +1216,30 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
     target_names.sort();
     target_names.dedup();
     for name in target_names {
-        let target_path = config_root.join("targets").join(&name).join("target.txt");
+        let directory = config_root.join("targets").join(&name);
+        let target_path = directory.join("target.txt");
         if !target_path.is_file() {
+            if directory.is_dir() && !target_path.exists() {
+                let location = system
+                    .targets
+                    .iter()
+                    .find(|declaration| declaration.name == name)
+                    .map(|declaration| &declaration.location)
+                    .or_else(|| {
+                        system
+                            .statements
+                            .iter()
+                            .find(|statement| statement.keyword == "AUTO_DECLARE_TARGETS")
+                            .map(|statement| &statement.location)
+                    })
+                    .expect("target was declared or discovered")
+                    .clone();
+                targets.insert(
+                    name.clone(),
+                    target_without_file(&name, directory, location, TargetOrigin::Configured),
+                );
+                continue;
+            }
             diagnostics.push(error(
                 format!("target '{name}' has no target.txt"),
                 SourceLocation {
@@ -1265,7 +1271,35 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
             continue;
         };
         target.name = alias.clone();
+        if target.path.is_none() {
+            target.location = declaration.location.clone();
+        }
         targets.insert(alias.clone(), target);
+    }
+
+    if !targets.contains_key("SYSTEM") {
+        let directory = config_root.join("targets").join("SYSTEM");
+        let target_path = directory.join("target.txt");
+        let location = SourceLocation {
+            path: system_path,
+            line: 1,
+            column: 1,
+        };
+        let mut target = if target_path.exists() {
+            let document = read_document(&target_path, &mut diagnostics);
+            let (target, mut target_diagnostics) = parse_target("SYSTEM", &target_path, document);
+            diagnostics.append(&mut target_diagnostics);
+            target
+        } else {
+            target_without_file(
+                "SYSTEM",
+                directory,
+                location.clone(),
+                TargetOrigin::Configured,
+            )
+        };
+        target.origin = TargetOrigin::Implicit { location };
+        targets.insert(target.name.clone(), target);
     }
 
     let mut tool_files = Vec::new();
@@ -1282,11 +1316,7 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
     let mut scoped_tool_files: Vec<(Option<String>, PathBuf)> =
         tool_files.into_iter().map(|path| (None, path)).collect();
     for (target_name, target) in &targets {
-        let tool_directory = target
-            .path
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join("tools");
+        let tool_directory = target.directory.join("tools");
         let mut target_tool_files = Vec::new();
         match collect_tool_files(&tool_directory, &mut target_tool_files) {
             Ok(()) => scoped_tool_files.extend(
@@ -1357,19 +1387,23 @@ mod tests {
     }
 
     #[test]
-    fn unterminated_quote_after_erb_uses_original_column() {
-        let line = " \u{2003}COMMAND INST <%= @target_name %> \"unfinished";
-        let document = parse_document("system.txt", line);
-        assert_eq!(document.diagnostics.len(), 1);
-        assert_eq!(
-            document.diagnostics[0].location.path,
-            Path::new("system.txt")
-        );
-        assert_eq!(document.diagnostics[0].location.line, 1);
-        assert_eq!(
-            document.diagnostics[0].location.column,
-            line.chars().position(|character| character == '"').unwrap() + 1
-        );
+    fn command_and_telemetry_erb_is_not_silently_substituted() {
+        for line in [
+            " \u{2003}COMMAND INST <%= unsupported %>",
+            " \u{2003}TELEMETRY INST <% if true %>",
+        ] {
+            let document = parse_document("system.txt", line);
+            assert!(document.statements.is_empty());
+            assert_eq!(document.diagnostics.len(), 1);
+            let diagnostic = &document.diagnostics[0];
+            assert!(diagnostic.message.contains("unsupported ERB"));
+            assert_eq!(diagnostic.location.path, Path::new("system.txt"));
+            assert_eq!(diagnostic.location.line, 1);
+            assert_eq!(
+                diagnostic.location.column,
+                line[..line.find("<%").unwrap()].chars().count() + 1
+            );
+        }
     }
 
     #[test]
@@ -1403,6 +1437,24 @@ mod tests {
             assert_eq!(
                 (diagnostic.location.line, diagnostic.location.column),
                 (line, column)
+            );
+        }
+    }
+
+    #[test]
+    fn ruby_like_lines_outside_conversion_blocks_are_not_silently_ignored() {
+        let source = " \u{2003}if true\n  else\n  end\n  value\n  packet.get_item(\"X\")\n";
+        let (_, diagnostics) = parse_system(
+            Path::new("system.txt"),
+            parse_document("system.txt", source),
+        );
+        assert_eq!(diagnostics.len(), 5, "{diagnostics:?}");
+        for (index, diagnostic) in diagnostics.iter().enumerate() {
+            assert!(diagnostic.message.contains("unknown system keyword"));
+            assert_eq!(diagnostic.location.path, Path::new("system.txt"));
+            assert_eq!(
+                (diagnostic.location.line, diagnostic.location.column),
+                (index + 1, 3)
             );
         }
     }
@@ -1611,7 +1663,7 @@ mod tests {
                 .iter()
                 .all(|statement| statement.location.line > 0 && statement.location.path.is_file()));
             assert!(project_config.targets.values().all(|target| {
-                target.path.is_file()
+                target.path.as_ref().is_some_and(|path| path.is_file())
                     && target.statements.iter().all(|statement| {
                         statement.location.line > 0 && statement.location.path.is_file()
                     })

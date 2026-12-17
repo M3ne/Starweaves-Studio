@@ -22,6 +22,8 @@
 - [x] Diagnose malformed loop headers, unmatched template ends and unsupported ERB comments.
 - [x] Verify inline ERB and rejected-constraint-modifier diagnostic locations.
 - [x] Audit project-loading, limits-group, modifier and empty-loop diagnostic locations.
+- [x] Diagnose ignored Ruby-like lines, unsupported configuration ERB and target discovery failures.
 - [] Source-location audit: verify remaining malformed-input and unsupported-template diagnostics.
 - [x] Generated objects and overrides: cover SYSTEM META fallbacks.
-- [] Remaining configuration differences: expand fixture comparisons, implicit SYSTEM target, and unsupported templates.
+- [x] Create implicit SYSTEM target and load its available configuration and packet files.
+- [] Remaining configuration differences: expand fixture comparisons and document unsupported templates.
