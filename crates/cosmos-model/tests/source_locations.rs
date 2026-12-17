@@ -705,6 +705,121 @@ fn inline_template_errors_point_to_the_offending_expression() {
 }
 
 #[test]
+fn malformed_render_syntax_and_partial_names_point_to_the_render() {
+    let cases = [
+        ("  <% render \"_part.txt\" %>", "unsupported ERB control"),
+        (
+            " \u{2003}<%= render \"_part.txt\", locals: {1bad: 1} %>",
+            "unsupported ERB expression",
+        ),
+        (
+            "  <%= render \"_part.txt\", locals: {VALUE: 1} %>",
+            "unsupported ERB expression",
+        ),
+        (
+            "  <%= render \"_part.txt\", locals: {if: 1} %>",
+            "unsupported ERB expression",
+        ),
+        (
+            "  <%= render \"not_a_partial.txt\" %>",
+            "must begin with an underscore",
+        ),
+    ];
+    for (line, message) in cases {
+        let result = parse_packet_file_resolved("renders.txt", line, "INST");
+        assert_eq!(
+            result.diagnostics.len(),
+            1,
+            "{line}: {:?}",
+            result.diagnostics
+        );
+        let diagnostic = &result.diagnostics[0];
+        assert!(
+            diagnostic.message.contains(message),
+            "{line}: {diagnostic:?}"
+        );
+        assert_eq!(diagnostic.location.path, Path::new("renders.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (1, line[..line.find("<%").unwrap()].chars().count() + 1)
+        );
+    }
+
+    let result = parse_packet_file_resolved(
+        "empty-loop.txt",
+        "<% (2..1).each do |i| %>\n  <%= render \"not_a_partial.txt\" %>\n<% end %>\n",
+        "INST",
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn appended_item_offset_overflow_is_reported_at_the_item() {
+    let source = "TELEMETRY INST STATUS BIG_ENDIAN\n  ITEM FIRST 9223372036854775807 1 UINT\n \u{2003}APPEND_ITEM SECOND 8 UINT\n";
+    let result = parse_packet_file_resolved("overflow.txt", source, "INST");
+    let diagnostic = result
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic
+                .message
+                .contains("item bit offset exceeds the supported range")
+        })
+        .expect("offset overflow diagnostic");
+    assert_eq!(diagnostic.location.path, Path::new("overflow.txt"));
+    assert_eq!(
+        (diagnostic.location.line, diagnostic.location.column),
+        (3, 3)
+    );
+    assert_eq!(result.packets[0].items.len(), 1);
+}
+
+#[test]
+fn nested_partial_name_errors_point_inside_the_partial() {
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "starweaves-partial-name-{}-{nonce}",
+        std::process::id()
+    ));
+    fs::create_dir(&root).expect("create isolated directory");
+    let source_path = root.join("main.txt");
+    let partial = root.join("_nested.txt");
+    fs::write(&partial, " \u{2003}<%= render \"invalid.txt\" %>\n").unwrap();
+    fs::write(root.join("invalid.txt"), "APPEND_ITEM INJECTED 8 UINT\n").unwrap();
+    let result = parse_packet_file_resolved(
+        &source_path,
+        "TELEMETRY INST STATUS BIG_ENDIAN\n  <%= render \"_nested.txt\" %>\n",
+        "INST",
+    );
+    fs::write(&partial, "APPEND_ITEM VALUE<%= é %> 8 UINT\n").unwrap();
+    let valid_result = parse_packet_file_resolved(
+        &source_path,
+        "TELEMETRY INST STATUS BIG_ENDIAN\n  <%= render \"_nested.txt\", locals: {é: 2} %>\n",
+        "INST",
+    );
+    fs::remove_dir_all(&root).expect("remove isolated directory");
+    assert_eq!(result.diagnostics.len(), 1, "{:?}", result.diagnostics);
+    let diagnostic = &result.diagnostics[0];
+    assert!(diagnostic.message.contains("must begin with an underscore"));
+    assert_eq!(diagnostic.location.path, partial);
+    assert_eq!(
+        (diagnostic.location.line, diagnostic.location.column),
+        (1, 3)
+    );
+    assert!(result.packets[0].items.is_empty());
+    assert!(
+        valid_result.diagnostics.is_empty(),
+        "{:?}",
+        valid_result.diagnostics
+    );
+    assert_eq!(valid_result.packets[0].items[0].name, "VALUE2");
+}
+
+#[test]
 fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
     let nonce = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)

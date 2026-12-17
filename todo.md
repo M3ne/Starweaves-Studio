@@ -25,6 +25,7 @@
 - [x] Diagnose ignored Ruby-like lines, unsupported configuration ERB and target discovery failures.
 - [x] Discover nested packet definitions and report unsupported XTCE files.
 - [x] Compare representative packet diagnostics and locations against Ruby.
+- [x] Audit invalid render forms, nested partial names and appended-item offset overflow locations.
 - [] Source-location audit: verify remaining malformed-input and unsupported-template diagnostics.
 - [x] Generated objects and overrides: cover SYSTEM META fallbacks.
 - [x] Create implicit SYSTEM target and load its available configuration and packet files.

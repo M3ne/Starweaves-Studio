@@ -340,6 +340,13 @@ fn parse_render_include(line: &str) -> Option<String> {
     suffix.trim().is_empty().then(|| include.to_string())
 }
 
+pub fn is_partial_render_path(path: &str) -> bool {
+    Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with('_'))
+}
+
 fn read_tool_document(path: &Path) -> ConfigDocument {
     fn read(
         path: &Path,
@@ -378,6 +385,17 @@ fn read_tool_document(path: &Path) -> ConfigDocument {
 
         let mut document = parse_document(path, &lines.join("\n"));
         for (line_number, column, include) in includes {
+            if !is_partial_render_path(&include) {
+                document.diagnostics.push(error(
+                    format!("partial name '{include}' must begin with an underscore"),
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: line_number,
+                        column,
+                    },
+                ));
+                continue;
+            }
             let include_path = path
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
@@ -1460,6 +1478,54 @@ mod tests {
     }
 
     #[test]
+    fn invalid_tool_partial_names_point_to_the_render() {
+        use std::time::SystemTime;
+
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "starweaves-invalid-tool-partial-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir(&root).expect("create isolated directory");
+        let path = root.join("tool.txt");
+        let child = root.join("child.txt");
+        let valid = root.join("_valid.txt");
+        fs::write(
+            &path,
+            " \u{2003}<%= render \"child.txt\" %>\n  <%= render \"_valid.txt\" %>\n",
+        )
+        .unwrap();
+        fs::write(&child, "TITLE \"must not be included\"\n").unwrap();
+        fs::write(
+            &valid,
+            "TITLE \"included\"\n \u{2003}<%= render \"child.txt\" %>\n",
+        )
+        .unwrap();
+        let document = read_tool_document(&path);
+        fs::remove_dir_all(&root).expect("remove isolated directory");
+
+        assert_eq!(document.diagnostics.len(), 2);
+        for (expected_path, line) in [(&path, 1), (&valid, 2)] {
+            let diagnostic = document
+                .diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.location.path == *expected_path)
+                .expect("invalid partial diagnostic");
+            assert!(diagnostic.message.contains("must begin with an underscore"));
+            assert_eq!(
+                (diagnostic.location.line, diagnostic.location.column),
+                (line, 3)
+            );
+        }
+        assert_eq!(document.statements.len(), 1);
+        assert_eq!(document.statements[0].arguments, ["included"]);
+        assert_eq!(document.statements[0].location.path, valid);
+    }
+
+    #[test]
     fn recursive_tool_partial_diagnostic_points_to_render() {
         use std::{io::Write, time::SystemTime};
 
@@ -1468,7 +1534,7 @@ mod tests {
             .expect("system clock")
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "starweaves-partial-{}-{nonce}.txt",
+            "_starweaves-partial-{}-{nonce}.txt",
             std::process::id()
         ));
         let mut file = fs::OpenOptions::new()

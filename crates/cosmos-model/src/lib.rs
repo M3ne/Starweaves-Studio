@@ -1,8 +1,8 @@
 //! Packet definition model and source-located command/telemetry parsing.
 
 use cosmos_config::{
-    load_project, parse_document, ConfigDocument, Diagnostic, DiagnosticSeverity, ProjectConfig,
-    SourceLocation, TargetConfig,
+    is_partial_render_path, load_project, parse_document, ConfigDocument, Diagnostic,
+    DiagnosticSeverity, ProjectConfig, SourceLocation, TargetConfig,
 };
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -315,11 +315,7 @@ fn parse_byte_order(value: &str, location: &SourceLocation) -> Result<ByteOrder,
 }
 
 fn parse_render(line: &str) -> Option<(String, HashMap<String, i64>)> {
-    let expression = line.strip_prefix("<%")?.strip_suffix("%>")?.trim();
-    let expression = expression
-        .strip_prefix('=')
-        .unwrap_or(expression)
-        .trim_start();
+    let expression = line.strip_prefix("<%=")?.strip_suffix("%>")?.trim();
     let remainder = expression.strip_prefix("render")?;
     if !remainder.starts_with(char::is_whitespace) {
         return None;
@@ -344,11 +340,7 @@ fn parse_render(line: &str) -> Option<(String, HashMap<String, i64>)> {
             for entry in entries.split(',') {
                 let (variable, value) = entry.split_once(':')?;
                 let variable = variable.trim();
-                if variable.is_empty()
-                    || !variable
-                        .chars()
-                        .all(|character| character.is_ascii_alphanumeric() || character == '_')
-                {
+                if !is_supported_local_identifier(variable) {
                     return None;
                 }
                 locals.insert(variable.to_string(), value.trim().parse::<i64>().ok()?);
@@ -359,19 +351,14 @@ fn parse_render(line: &str) -> Option<(String, HashMap<String, i64>)> {
     Some((name, locals))
 }
 
-fn parse_loop(line: &str) -> Option<(String, i64, i64)> {
-    let expression = line.strip_prefix("<%")?.strip_suffix("%>")?.trim();
-    let each = expression.find("each do |")?;
-    let variable_start = each + "each do |".len();
-    let variable_end = expression[variable_start..].find('|')? + variable_start;
-    let variable = expression[variable_start..variable_end].trim().to_string();
+fn is_supported_local_identifier(variable: &str) -> bool {
     let mut variable_chars = variable.chars();
-    if !variable_chars.next().is_some_and(|character| {
+    variable_chars.next().is_some_and(|character| {
         character.is_ascii_lowercase() || character == '_' || !character.is_ascii()
-    }) || !variable_chars.all(|character| {
+    }) && variable_chars.all(|character| {
         character.is_ascii_alphanumeric() || character == '_' || !character.is_ascii()
-    }) || matches!(
-        variable.as_str(),
+    }) && !matches!(
+        variable,
         "__ENCODING__"
             | "__FILE__"
             | "__LINE__"
@@ -410,7 +397,17 @@ fn parse_loop(line: &str) -> Option<(String, i64, i64)> {
             | "when"
             | "while"
             | "yield"
-    ) || !expression[variable_end + 1..].trim().is_empty()
+    )
+}
+
+fn parse_loop(line: &str) -> Option<(String, i64, i64)> {
+    let expression = line.strip_prefix("<%")?.strip_suffix("%>")?.trim();
+    let each = expression.find("each do |")?;
+    let variable_start = each + "each do |".len();
+    let variable_end = expression[variable_start..].find('|')? + variable_start;
+    let variable = expression[variable_start..variable_end].trim().to_string();
+    if !is_supported_local_identifier(&variable)
+        || !expression[variable_end + 1..].trim().is_empty()
     {
         return None;
     }
@@ -711,6 +708,18 @@ fn expand_lines(
 
         if let Some((partial, partial_locals)) = parse_render(trimmed) {
             if validation_only {
+                index += 1;
+                continue;
+            }
+            if !is_partial_render_path(&partial) {
+                diagnostics.push(diagnostic(
+                    format!("partial name '{partial}' must begin with an underscore"),
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: index + 1,
+                        column,
+                    },
+                ));
                 index += 1;
                 continue;
             }
@@ -1081,7 +1090,12 @@ fn parse_append_item(
     Ok(ItemDefinition {
         name: name.clone(),
         id_value,
-        bit_offset: next_offset as i64,
+        bit_offset: i64::try_from(next_offset).map_err(|_| {
+            diagnostic(
+                "item bit offset exceeds the supported range",
+                statement.location.clone(),
+            )
+        })?,
         bit_size,
         data_type,
         kind,
@@ -3877,7 +3891,7 @@ mod tests {
 
     #[test]
     fn accepts_partial_renders_without_locals() {
-        let render = parse_render("<% render \"_common.txt\" %>")
+        let render = parse_render("<%= render \"_common.txt\" %>")
             .expect("render expressions without locals should parse");
         assert_eq!(render.0, "_common.txt");
         assert!(render.1.is_empty());

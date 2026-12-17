@@ -19,7 +19,8 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   quoted, and retains generic Ruby conversion blocks as source text.
 - `load_project` discovers the system file, targets and aliases, and global
   and target-local tool configuration. Simple tool `render` partials are
-  expanded with the included file's source location.
+  expanded with the included file's source location; their basenames must
+  begin with an underscore.
 - A `SYSTEM` target is created implicitly if no effective target has that
   name. Existing target configuration, packet definitions and tools are
   loaded from its directory. Like Ruby, a target directory can exist without
@@ -51,9 +52,12 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   element count only for positive fixed-size arrays. Default-value quote
   information distinguishes literal text from an unquoted binary hex value.
 - Packet templates support the fixture's target-name interpolation, numeric
-  loops and whole-line partial renders with optional integer locals.
+  loops and whole-line output partial renders (`<%= render ... %>`) with
+  optional integer locals. Partial basenames must begin with an underscore.
   Unsupported template constructs produce diagnostics; arbitrary Ruby is not
-  evaluated. Loop variables must be valid supported local identifiers, and
+  evaluated. Non-output renders (`<% render ... %>`) are unsupported rather
+  than being expanded as output. Loop variables and render-local names must be
+  valid supported local identifiers, and
   standalone ERB comments must end on the same line without trailing text.
   An `end` without a matching supported loop is diagnosed. Recursive partials
   are detected using file identity when available. Inline template syntax in
@@ -117,7 +121,9 @@ diagnostic cases for configuration validation, malformed packets, overrides,
 generic blocks, item modifiers, limits groups, unsupported templates, partials
 and loops. End-to-end project tests cover missing files and diagnostics inside
 included tools. Tests also cover Unicode indentation, malformed constraint
-modifiers and errors following template substitutions. They do not
+modifiers, invalid render forms and partial names (including nested partials),
+appended-item offset overflow and errors following template substitutions.
+They do not
 exhaustively verify every malformed input or compare all diagnostics with Ruby.
 Unreadable target discovery reports the `AUTO_DECLARE_TARGETS` statement;
 packet-directory discovery errors report the affected directory.
