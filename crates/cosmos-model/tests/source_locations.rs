@@ -301,3 +301,168 @@ fn tokenizer_diagnostic_points_to_the_quote() {
         line.chars().position(|character| character == '"').unwrap() + 1
     );
 }
+
+#[test]
+fn malformed_packet_diagnostics_keep_their_source_locations() {
+    let cases = [
+        ("  TELEMETRY INST\n", "packet declaration requires", 1, 3),
+        ("  TELEMETRY INST STATUS SIDEWAYS\n", "unknown byte order", 1, 3),
+        ("  APPEND_ITEM VALUE 8 UINT\n", "item declaration has no packet", 1, 3),
+        (
+            "TELEMETRY INST STATUS BIG_ENDIAN\n  APPEND_ITEM VALUE nope UINT\n",
+            "not a valid non-negative integer",
+            2,
+            3,
+        ),
+        (
+            "TELEMETRY INST STATUS BIG_ENDIAN\n  APPEND_ITEM VALUE 8 UINT\n    UNITS CELSIUS\n",
+            "UNITS requires",
+            3,
+            5,
+        ),
+        (
+            "TELEMETRY INST STATUS BIG_ENDIAN\n  UNKNOWN value\n",
+            "unknown packet keyword",
+            2,
+            3,
+        ),
+        (
+            "TELEMETRY INST STATUS BIG_ENDIAN\n  MACRO_APPEND_START 1 2\n",
+            "file ended before MACRO_APPEND_END",
+            2,
+            3,
+        ),
+        (
+            "TELEMETRY INST STATUS BIG_ENDIAN\n  APPEND_ITEM VALUE 8 UINT\n    GENERIC_READ_CONVERSION_START\nvalue\n",
+            "unterminated GENERIC_READ_CONVERSION",
+            3,
+            5,
+        ),
+    ];
+    for (source, message, line, column) in cases {
+        let result = parse_packet_file_resolved("invalid-packet.txt", source, "INST");
+        let diagnostic = result
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.message.contains(message))
+            .unwrap_or_else(|| panic!("{message}: {:?}", result.diagnostics));
+        assert_eq!(diagnostic.location.path, Path::new("invalid-packet.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (line, column)
+        );
+    }
+}
+
+#[test]
+fn unsupported_packet_templates_are_diagnosed_at_the_source() {
+    let cases = [
+        (
+            "  COMMAND INST <% if false %> BIG_ENDIAN\n",
+            "unsupported ERB control",
+        ),
+        (
+            "  COMMAND INST <% (1..2).each do |i| %> BIG_ENDIAN\n",
+            "unsupported ERB control",
+        ),
+        (
+            "  <%= render \"_missing.txt\", locals: {id: 1 + 1} %>\n",
+            "unsupported ERB expression",
+        ),
+        (
+            "  <%= render \"_missing.txt\" %> trailing\n",
+            "unsupported ERB expression",
+        ),
+        ("  <% (1..2).each do |i| %>\n", "unterminated ERB loop"),
+        ("  <%= unknown %>\n", "unsupported ERB expression"),
+        ("  <%= render \"_missing.txt\" %>\n", "cannot render"),
+    ];
+    for (source, message) in cases {
+        let result = parse_packet_file_resolved("template.txt", source, "INST");
+        let diagnostic = result
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.message.contains(message))
+            .unwrap_or_else(|| panic!("{message}: {:?}", result.diagnostics));
+        assert_eq!(diagnostic.location.path, Path::new("template.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (1, 3)
+        );
+    }
+
+    let result = parse_packet_file_resolved(
+        "template.txt",
+        "# <% if ignored %>\n# render \"_missing.txt\"\nTELEMETRY INST STATUS BIG_ENDIAN\n",
+        "INST",
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}
+
+#[test]
+fn malformed_loop_body_diagnostic_maps_to_original_line() {
+    let result = parse_packet_file_resolved(
+        "template.txt",
+        "TELEMETRY INST STATUS BIG_ENDIAN\n\
+         <% (1..2).each do |i| %>\n\
+         \u{2003}APPEND_ITEM VALUE<%= i %> not_a_size UINT\n\
+         <% end %>\n",
+        "INST",
+    );
+    assert_eq!(result.diagnostics.len(), 2);
+    for diagnostic in &result.diagnostics {
+        assert!(diagnostic
+            .message
+            .contains("not a valid non-negative integer"));
+        assert_eq!(diagnostic.location.path, Path::new("template.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (3, 2)
+        );
+    }
+}
+
+#[test]
+fn partial_template_errors_keep_the_partial_path() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/fixtures/cosmos-4.5.2/demo/targets/INST/cmd_tlm/template.txt");
+    let result = parse_packet_file_resolved(
+        &path,
+        "COMMAND INST TEST BIG_ENDIAN\n  <%= render \"_ccsds_cmd.txt\" %>\n",
+        "INST",
+    );
+    let diagnostic = result
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.contains("unsupported ERB expression"))
+        .expect("missing partial local");
+    assert!(diagnostic.location.path.ends_with("_ccsds_cmd.txt"));
+    assert_eq!(diagnostic.location.line, 9);
+    assert_keyword(&diagnostic.location, "ID_PARAMETER");
+
+    let recursive_path = path.with_file_name("_ccsds_cmd.txt");
+    let result = parse_packet_file_resolved(
+        &recursive_path,
+        "  <%= render \"_ccsds_cmd.txt\" %>\n",
+        "INST",
+    );
+    assert_eq!(result.diagnostics.len(), 1);
+    assert!(result.diagnostics[0].message.contains("recursive render"));
+    assert_eq!(result.diagnostics[0].location.path, recursive_path);
+    assert_eq!(
+        (
+            result.diagnostics[0].location.line,
+            result.diagnostics[0].location.column
+        ),
+        (1, 3)
+    );
+
+    let result = parse_packet_file_resolved(
+        &recursive_path,
+        "  <%= render \"../cmd_tlm/_ccsds_cmd.txt\" %>\n",
+        "INST",
+    );
+    assert_eq!(result.diagnostics.len(), 1);
+    assert!(result.diagnostics[0].message.contains("recursive render"));
+    assert_eq!(result.diagnostics[0].location.path, recursive_path);
+}

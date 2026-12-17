@@ -313,9 +313,16 @@ fn parse_byte_order(value: &str, location: &SourceLocation) -> Result<ByteOrder,
 }
 
 fn parse_render(line: &str) -> Option<(String, HashMap<String, i64>)> {
-    let render = line.find("render")?;
-    let mut remainder = &line[render + "render".len()..];
-    remainder = remainder.trim_start();
+    let expression = line.strip_prefix("<%")?.strip_suffix("%>")?.trim();
+    let expression = expression
+        .strip_prefix('=')
+        .unwrap_or(expression)
+        .trim_start();
+    let remainder = expression.strip_prefix("render")?;
+    if !remainder.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let mut remainder = remainder.trim_start();
     let quote = remainder.chars().next()?;
     if quote != '"' && quote != '\'' {
         return None;
@@ -326,39 +333,39 @@ fn parse_render(line: &str) -> Option<(String, HashMap<String, i64>)> {
     remainder = &remainder[end_quote + 1..];
 
     let mut locals = HashMap::new();
-    let Some(locals_marker) = remainder.find("locals") else {
-        return Some((name, locals));
-    };
-    let mut search = &remainder[locals_marker + "locals".len()..];
-    let open = search.find('{')?;
-    search = &search[open + 1..];
-    while let Some(colon) = search.find(':') {
-        let prefix = &search[..colon];
-        let variable = prefix
-            .split(|character: char| !character.is_alphanumeric() && character != '_')
-            .filter(|part| !part.is_empty())
-            .next_back()?;
-        search = &search[colon + 1..];
-        let number = search
-            .trim_start()
-            .split(|character: char| !character.is_ascii_digit() && character != '-')
-            .next()?;
-        let value = number.parse::<i64>().ok()?;
-        locals.insert(variable.to_string(), value);
-        search = &search[search.find(number)? + number.len()..];
+    let remainder = remainder.trim();
+    if !remainder.is_empty() {
+        let entries = remainder.strip_prefix(',')?.trim_start();
+        let entries = entries.strip_prefix("locals:")?.trim();
+        let entries = entries.strip_prefix('{')?.strip_suffix('}')?.trim();
+        if !entries.is_empty() {
+            for entry in entries.split(',') {
+                let (variable, value) = entry.split_once(':')?;
+                let variable = variable.trim();
+                if variable.is_empty()
+                    || !variable
+                        .chars()
+                        .all(|character| character.is_ascii_alphanumeric() || character == '_')
+                {
+                    return None;
+                }
+                locals.insert(variable.to_string(), value.trim().parse::<i64>().ok()?);
+            }
+        }
     }
 
     Some((name, locals))
 }
 
 fn parse_loop(line: &str) -> Option<(String, i64, i64)> {
-    let start = line.find("<%")?;
-    let end = line[start + 2..].find("%>")? + start + 2;
-    let expression = line[start + 2..end].trim();
+    let expression = line.strip_prefix("<%")?.strip_suffix("%>")?.trim();
     let each = expression.find("each do |")?;
     let variable_start = each + "each do |".len();
     let variable_end = expression[variable_start..].find('|')? + variable_start;
     let variable = expression[variable_start..variable_end].trim().to_string();
+    if variable.is_empty() || !expression[variable_end + 1..].trim().is_empty() {
+        return None;
+    }
     let range = expression[..each].trim().trim_end_matches('.');
     let range = range.strip_prefix('(')?.strip_suffix(')')?;
     let (minimum, maximum) = range.split_once("..")?;
@@ -483,12 +490,15 @@ fn replace_erbs(
     let mut columns = Vec::new();
     let mut source_column = 1;
     let mut remaining = line;
-    while let Some(start) = remaining.find("<%=") {
+    while let Some(start) = remaining.find("<%") {
         let literal = &remaining[..start];
         output.push_str(literal);
         for _ in literal.chars() {
             columns.push(source_column);
             source_column += 1;
+        }
+        if !remaining[start..].starts_with("<%=") {
+            return Err("unsupported ERB control expression");
         }
         let expression_start = start + 3;
         let Some(end) = remaining[expression_start..].find("%>") else {
@@ -566,6 +576,19 @@ fn expand_lines(
             .count()
             + 1;
 
+        if trimmed.starts_with('#') {
+            source.push_str(line);
+            source.push('\n');
+            locations.push(SourceLocation {
+                path: path.to_path_buf(),
+                line: index + 1,
+                column,
+            });
+            columns.push((1..=line.chars().count() + 1).collect());
+            index += 1;
+            continue;
+        }
+
         if let Some((variable, minimum, maximum)) = parse_loop(trimmed) {
             let Some(matching_end) = find_matching_end(lines, index) else {
                 diagnostics.push(diagnostic(
@@ -609,7 +632,13 @@ fn expand_lines(
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
                 .join(partial);
-            if stack.contains(&partial_path) {
+            let recursive = stack.contains(&partial_path)
+                || fs::canonicalize(&partial_path).is_ok_and(|partial| {
+                    stack
+                        .iter()
+                        .any(|entry| fs::canonicalize(entry).is_ok_and(|entry| entry == partial))
+                });
+            if recursive {
                 diagnostics.push(diagnostic(
                     "recursive render detected",
                     SourceLocation {
@@ -3075,6 +3104,52 @@ mod tests {
         assert!(result.diagnostics[0]
             .message
             .contains("PROCESSOR requires a name and class"));
+    }
+
+    #[test]
+    fn invalid_overrides_report_the_override_source() {
+        let mut base = parse_packet_file(
+            "base.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN\nAPPEND_ITEM TEMP 8 UINT\n",
+        );
+        let overrides = parse_packet_file(
+            "override.txt",
+            "  SELECT_TELEMETRY INST MISSING\n\
+             SELECT_TELEMETRY INST STATUS\n\
+             \u{2003}SELECT_ITEM ABSENT\n\
+             \u{2003}UNITS C C\n\
+             \u{2003}DELETE_ITEM ABSENT\n\
+             \u{2003}PROCESSOR NAME\n",
+        );
+        assert!(base.diagnostics.is_empty(), "{:?}", base.diagnostics);
+        assert!(
+            overrides.diagnostics.is_empty(),
+            "{:?}",
+            overrides.diagnostics
+        );
+        apply_packet_overrides(
+            &mut base.packets,
+            overrides.overrides,
+            &mut base.diagnostics,
+        );
+        for (line, column, message) in [
+            (1, 3, "override references unknown packet"),
+            (3, 2, "override references unknown item"),
+            (4, 2, "modifier references unknown item"),
+            (5, 2, "cannot delete unknown item"),
+            (6, 2, "invalid parameters for 'PROCESSOR'"),
+        ] {
+            let diagnostic = base
+                .diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.message.contains(message))
+                .unwrap_or_else(|| panic!("{message}: {:?}", base.diagnostics));
+            assert_eq!(diagnostic.location.path, Path::new("override.txt"));
+            assert_eq!(
+                (diagnostic.location.line, diagnostic.location.column),
+                (line, column)
+            );
+        }
     }
 
     #[test]

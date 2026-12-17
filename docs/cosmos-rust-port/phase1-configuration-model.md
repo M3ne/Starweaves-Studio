@@ -38,8 +38,9 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   element count only for positive fixed-size arrays. Default-value quote
   information distinguishes literal text from an unquoted binary hex value.
 - Packet templates support the fixture's target-name interpolation, numeric
-  loops and simple partial renders. Unsupported template constructs produce
-  diagnostics; arbitrary Ruby is not evaluated.
+  loops and whole-line partial renders with optional integer locals.
+  Unsupported template constructs produce diagnostics; arbitrary Ruby is not
+  evaluated. Recursive partials are detected using file identity when available.
 - Project loading adds the reserved telemetry time/count items and a command
   derived from `SYSTEM META` telemetry when present. `ModelOrigin` distinguishes
   generated objects from source declarations. Their locations point to the
@@ -76,9 +77,11 @@ declaration or latest override. Other scalar metadata can be traced through
 the retained source statements rather than separate per-field locations.
 
 The source-location audit checks objects loaded from both fixtures and
-representative alias, partial, loop, override, Unicode-indentation and
-diagnostic cases. It does not exhaustively verify every malformed input or
-unsupported template diagnostic.
+diagnostic cases for configuration validation, malformed packets, overrides,
+generic blocks, unsupported templates, partials and loops. Tests cover Unicode
+indentation and errors after interpolation, including errors inside included
+files. They do not exhaustively verify every malformed input or compare all
+diagnostics with Ruby.
 
 ## Verification
 

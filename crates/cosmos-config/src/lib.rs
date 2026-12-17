@@ -103,21 +103,35 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
             ));
             continue;
         }
+        let mut original_columns = None;
         if line.contains("<%") {
             let mut cleaned = String::new();
+            let mut columns = Vec::new();
+            let mut column = 1;
             let mut remaining = line.as_str();
             while let Some(start) = remaining.find("<%") {
-                cleaned.push_str(&remaining[..start]);
+                let literal = &remaining[..start];
+                cleaned.push_str(literal);
+                for _ in literal.chars() {
+                    columns.push(column);
+                    column += 1;
+                }
                 if let Some(end) = remaining[start + 2..].find("%>") {
                     cleaned.push_str("template");
+                    columns.extend(std::iter::repeat(column).take("template".len()));
+                    column += remaining[start..start + 2 + end + 2].chars().count();
                     remaining = &remaining[start + 2 + end + 2..];
                 } else {
-                    cleaned.push_str(&remaining[start..]);
-                    remaining = "";
+                    remaining = &remaining[start..];
                     break;
                 }
             }
             cleaned.push_str(remaining);
+            for _ in remaining.chars() {
+                columns.push(column);
+                column += 1;
+            }
+            original_columns = Some(columns);
             line = cleaned;
         }
 
@@ -184,7 +198,9 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                         location: SourceLocation {
                             path: path.to_path_buf(),
                             line: line_number,
-                            column: start + 1,
+                            column: original_columns
+                                .as_ref()
+                                .map_or(start + 1, |columns| columns[start]),
                         },
                     });
                     break;
@@ -362,24 +378,30 @@ fn read_tool_document(path: &Path) -> ConfigDocument {
         let mut lines: Vec<String> = source.lines().map(str::to_string).collect();
         for (index, line) in lines.iter_mut().enumerate() {
             if let Some(include) = parse_render_include(line) {
-                includes.push((index + 1, include));
+                includes.push((index + 1, first_column(line), include));
                 line.clear();
             }
         }
 
         let mut document = parse_document(path, &lines.join("\n"));
-        for (line_number, include) in includes {
+        for (line_number, column, include) in includes {
             let include_path = path
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
                 .join(include);
-            if stack.contains(&include_path) {
+            let recursive = stack.contains(&include_path)
+                || fs::canonicalize(&include_path).is_ok_and(|included| {
+                    stack
+                        .iter()
+                        .any(|entry| fs::canonicalize(entry).is_ok_and(|entry| entry == included))
+                });
+            if recursive {
                 document.diagnostics.push(error(
                     "recursive tool partial include",
                     SourceLocation {
                         path: path.to_path_buf(),
                         line: line_number,
-                        column: 1,
+                        column,
                     },
                 ));
                 continue;
@@ -1290,6 +1312,119 @@ mod tests {
         let document = parse_document("system.txt", "TITLE \"unfinished\n");
         assert_eq!(document.diagnostics.len(), 1);
         assert_eq!(document.diagnostics[0].location.line, 1);
+    }
+
+    #[test]
+    fn unterminated_quote_after_erb_uses_original_column() {
+        let line = " \u{2003}COMMAND INST <%= @target_name %> \"unfinished";
+        let document = parse_document("system.txt", line);
+        assert_eq!(document.diagnostics.len(), 1);
+        assert_eq!(
+            document.diagnostics[0].location.path,
+            Path::new("system.txt")
+        );
+        assert_eq!(document.diagnostics[0].location.line, 1);
+        assert_eq!(
+            document.diagnostics[0].location.column,
+            line.chars().position(|character| character == '"').unwrap() + 1
+        );
+    }
+
+    #[test]
+    fn configuration_validation_diagnostics_identify_declarations() {
+        let (_, system) = parse_system(
+            Path::new("system.txt"),
+            parse_document("system.txt", " \u{2003}UNKNOWN value\n  PORT API nope\n"),
+        );
+        let (_, target) = parse_target(
+            "INST",
+            Path::new("target.txt"),
+            parse_document("target.txt", "  COMMANDS\n"),
+        );
+        let (_, tool) = parse_tool(
+            "server",
+            None,
+            Path::new("tool.txt"),
+            parse_document("tool.txt", "    INTERFACE_TARGET INST\n"),
+        );
+        for (diagnostics, message, path, line, column) in [
+            (&system, "unknown system keyword", "system.txt", 1, 3),
+            (&system, "not a valid port", "system.txt", 2, 3),
+            (&target, "invalid parameters", "target.txt", 1, 3),
+            (&tool, "invalid parameters", "tool.txt", 1, 5),
+        ] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.message.contains(message))
+                .expect(message);
+            assert_eq!(diagnostic.location.path, Path::new(path));
+            assert_eq!(
+                (diagnostic.location.line, diagnostic.location.column),
+                (line, column)
+            );
+        }
+    }
+
+    #[test]
+    fn recursive_tool_partial_diagnostic_points_to_render() {
+        use std::{io::Write, time::SystemTime};
+
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "starweaves-partial-{}-{nonce}.txt",
+            std::process::id()
+        ));
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .expect("create temporary partial");
+        writeln!(
+            file,
+            " \u{2003}<%= render \"{}\" %>",
+            path.file_name().unwrap().to_str().unwrap()
+        )
+        .expect("write temporary partial");
+        drop(file);
+        let document = read_tool_document(&path);
+        let parent_name = path
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap();
+        fs::write(
+            &path,
+            format!(
+                "  <%= render \"../{parent_name}/{}\" %>\n",
+                path.file_name().unwrap().to_str().unwrap()
+            ),
+        )
+        .expect("write alternate recursive path");
+        let alternate = read_tool_document(&path);
+        fs::remove_file(&path).expect("remove temporary partial");
+
+        assert_eq!(document.diagnostics.len(), 1);
+        assert!(document.diagnostics[0]
+            .message
+            .contains("recursive tool partial"));
+        assert_eq!(document.diagnostics[0].location.path, path);
+        assert_eq!(
+            (
+                document.diagnostics[0].location.line,
+                document.diagnostics[0].location.column
+            ),
+            (1, 3)
+        );
+        assert_eq!(alternate.diagnostics.len(), 1);
+        assert!(alternate.diagnostics[0]
+            .message
+            .contains("recursive tool partial"));
+        assert_eq!(alternate.diagnostics[0].location.path, path);
     }
 
     #[test]
