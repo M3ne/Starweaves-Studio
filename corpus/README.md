@@ -36,8 +36,9 @@ descriptions, byte order, lengths, and item layout, identifiers, required flags,
 defaults, numeric and symbolic bounds, states, units, formats, and effective
 read/write conversions, limits sets, responses and processors. Limits comparisons cover
 configured values and effective enable/persistence settings; processor
-and response arguments use Ruby's `to_config` output. Limits groups,
-arbitrary custom class state and runtime behavior are not yet compared. Separate
+and response arguments use Ruby's `to_config` output. Limits group membership
+is compared with Ruby for both projects and focused group cases. Arbitrary
+custom class state and runtime behavior are not yet compared. Separate
 Ruby-backed conversion cases cover segmented
 and generic conversions and replacement order; named conversion arguments
 come from Ruby's `to_config` output. Conversion execution is not tested.

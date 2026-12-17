@@ -273,6 +273,30 @@ fn packet_models_match_ruby_snapshot_fields() {
         let loaded = load_project_model(root.join("fixtures/cosmos-4.5.2").join(fixture));
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         let project = loaded.project.unwrap();
+        let expected_groups = golden
+            .get("limits_groups")
+            .and_then(Value::as_object)
+            .expect("limits groups");
+        let mut groups = BTreeMap::new();
+        for group in &project.limits_groups {
+            let items: Vec<_> = group
+                .items
+                .iter()
+                .map(|item| [&item.target, &item.packet, &item.item])
+                .collect();
+            assert!(
+                groups.insert(&group.name, items).is_none(),
+                "{fixture}: duplicate limits group {}",
+                group.name
+            );
+        }
+        if json!(groups) != json!(expected_groups) {
+            differences.push(format!(
+                "{fixture} limits groups: Ruby {} Rust {}",
+                json!(expected_groups),
+                json!(groups)
+            ));
+        }
         let mut rust_packets = BTreeMap::new();
         for packet in &project.packets {
             let kind = match packet.kind {

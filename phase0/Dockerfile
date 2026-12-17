@@ -21,6 +21,7 @@ COPY phase0/packet-model.rb /phase0/packet-model.rb
 COPY phase0/conversions.txt /phase0/conversions.txt
 COPY phase0/limits-processors.txt /phase0/limits-processors.txt
 COPY phase0/limits-responses.txt /phase0/limits-responses.txt
+COPY phase0/limits-groups.txt /phase0/limits-groups.txt
 
 WORKDIR /phase0
 

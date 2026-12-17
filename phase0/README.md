@@ -36,6 +36,9 @@ arguments, without executing limits or processors.
 The `phase0/limits-responses.txt` cases compare response classes, arguments
 and replacement using Ruby's `to_config`; arbitrary response state and runtime
 execution are not compared.
+The `phase0/limits-groups.txt` cases compare group membership, case
+normalization and repeated declarations; project snapshots include groups
+loaded by Ruby for each fixture.
 
 The generated packet log uses hostname `phase0` and fixed packet timestamps,
 so the binary fixture and SHA-256 can be reproduced.

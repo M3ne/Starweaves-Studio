@@ -115,6 +115,9 @@ limits_response_cases = response_cases.telemetry.fetch("INST").fetch("RESPONSES"
   { "name" => item.name, "limits_response" => snapshot_limits_response(item) }
 end
 
+group_cases = Cosmos::PacketConfig.new
+group_cases.process_file(File.join(__dir__, "limits-groups.txt"), "SYSTEM")
+
 packets = []
 { "COMMAND" => Cosmos::System.commands, "TELEMETRY" => Cosmos::System.telemetry }.each do |kind, collection|
   collection.target_names.sort.each do |target|
@@ -155,4 +158,5 @@ packets = []
 end
 
 puts JSON.generate("fixture" => fixture, "packets" => packets, "conversion_cases" => conversion_cases,
-                   "limits_processor_cases" => limits_processor_cases, "limits_response_cases" => limits_response_cases)
+                   "limits_processor_cases" => limits_processor_cases, "limits_response_cases" => limits_response_cases,
+                   "limits_groups" => Cosmos::System.limits.groups, "limits_group_cases" => group_cases.limits_groups)

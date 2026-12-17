@@ -1940,30 +1940,78 @@ fn load_limits_groups(
         }
     };
 
-    let document = parse_document(&path, &source);
+    let groups = parse_limits_groups(&path, &source, diagnostics);
+    validate_limits_groups(&groups, packets, diagnostics);
+    groups
+}
+
+fn validate_limits_groups(
+    groups: &[LimitsGroup],
+    packets: &[PacketDefinition],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for group in groups {
+        for item in &group.items {
+            let exists = packets.iter().any(|packet| {
+                packet.kind == PacketKind::Telemetry
+                    && packet.target == item.target
+                    && packet.name == item.packet
+                    && packet
+                        .items
+                        .iter()
+                        .any(|definition| definition.name == item.item)
+            });
+            if !exists {
+                diagnostics.push(diagnostic(
+                    format!(
+                        "limits group '{}' references unknown telemetry item '{} {} {}'",
+                        group.name, item.target, item.packet, item.item
+                    ),
+                    item.location.clone(),
+                ));
+            }
+        }
+    }
+}
+
+fn parse_limits_groups(
+    path: &Path,
+    source: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<LimitsGroup> {
+    let document = parse_document(path, source);
     diagnostics.extend(document.diagnostics);
     let mut groups: Vec<LimitsGroup> = Vec::new();
+    let mut current_group = None;
     for statement in document.statements {
         match statement.keyword.as_str() {
             "LIMITS_GROUP" if statement.arguments.len() == 1 => {
-                groups.push(LimitsGroup {
-                    name: statement.arguments[0].clone(),
-                    items: Vec::new(),
-                    location: statement.location,
-                });
+                let name = statement.arguments[0].to_uppercase();
+                let index = if let Some(index) = groups.iter().position(|group| group.name == name)
+                {
+                    index
+                } else {
+                    groups.push(LimitsGroup {
+                        name,
+                        items: Vec::new(),
+                        location: statement.location,
+                    });
+                    groups.len() - 1
+                };
+                current_group = Some(index);
             }
             "LIMITS_GROUP_ITEM" if statement.arguments.len() == 3 => {
-                let Some(group) = groups.last_mut() else {
+                let Some(index) = current_group else {
                     diagnostics.push(diagnostic(
                         "LIMITS_GROUP_ITEM has no preceding LIMITS_GROUP",
                         statement.location,
                     ));
                     continue;
                 };
-                group.items.push(LimitsGroupItem {
-                    target: statement.arguments[0].clone(),
-                    packet: statement.arguments[1].clone(),
-                    item: statement.arguments[2].clone(),
+                groups[index].items.push(LimitsGroupItem {
+                    target: statement.arguments[0].to_uppercase(),
+                    packet: statement.arguments[1].to_uppercase(),
+                    item: statement.arguments[2].to_uppercase(),
                     location: statement.location,
                 });
             }
@@ -1975,28 +2023,6 @@ fn load_limits_groups(
                 format!("unknown limits group keyword '{}'", statement.keyword),
                 statement.location,
             )),
-        }
-    }
-
-    for group in &groups {
-        for item in &group.items {
-            let exists = packets.iter().any(|packet| {
-                packet.target == item.target
-                    && packet.name == item.packet
-                    && packet
-                        .items
-                        .iter()
-                        .any(|definition| definition.name == item.item)
-            });
-            if !exists {
-                diagnostics.push(diagnostic(
-                    format!(
-                        "limits group '{}' references unknown item '{} {} {}'",
-                        group.name, item.target, item.packet, item.item
-                    ),
-                    item.location.clone(),
-                ));
-            }
         }
     }
 
@@ -2682,7 +2708,101 @@ fn apply_packet_overrides(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
     use std::fs;
+
+    #[test]
+    fn limits_groups_match_ruby_for_case_and_repeated_declarations() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = root.join("phase0/limits-groups.txt");
+        let source = fs::read_to_string(&path).unwrap();
+        let mut diagnostics = Vec::new();
+        let groups = parse_limits_groups(&path, &source, &mut diagnostics);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let mut actual = BTreeMap::new();
+        for group in &groups {
+            let items: Vec<_> = group
+                .items
+                .iter()
+                .map(|item| [&item.target, &item.packet, &item.item])
+                .collect();
+            assert!(actual.insert(&group.name, items).is_none());
+        }
+        let golden: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(root.join("corpus/golden/packet_model_demo.jsonl")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(serde_json::json!(actual), golden["limits_group_cases"]);
+        let merged = groups
+            .iter()
+            .find(|group| group.name == "MIXED_CASE")
+            .unwrap();
+        assert_eq!(merged.location.line, 1);
+        assert_eq!(
+            merged
+                .items
+                .iter()
+                .map(|item| item.location.line)
+                .collect::<Vec<_>>(),
+            [2, 6, 7]
+        );
+        assert_eq!(merged.location.path, path);
+    }
+
+    #[test]
+    fn limits_groups_report_malformed_declarations_at_source() {
+        let mut diagnostics = Vec::new();
+        let groups = parse_limits_groups(
+            Path::new("groups.txt"),
+            "LIMITS_GROUP_ITEM INST STATUS VALUE\n\
+             LIMITS_GROUP\n\
+             LIMITS_GROUP GOOD\n\
+             LIMITS_GROUP_ITEM INST STATUS\n",
+            &mut diagnostics,
+        );
+        assert_eq!(groups.len(), 1);
+        assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.location.line)
+                .collect::<Vec<_>>(),
+            [1, 2, 4]
+        );
+    }
+
+    #[test]
+    fn limits_group_references_must_be_telemetry_items() {
+        let packets = parse_packet_file(
+            "packets.txt",
+            "COMMAND INST COMMAND_ONLY BIG_ENDIAN\n\
+             APPEND_PARAMETER VALUE 8 UINT 0 10 5\n\
+             TELEMETRY INST STATUS BIG_ENDIAN\n\
+             APPEND_ITEM VALUE 8 UINT\n",
+        );
+        assert!(packets.diagnostics.is_empty(), "{:?}", packets.diagnostics);
+        let mut diagnostics = Vec::new();
+        let groups = parse_limits_groups(
+            Path::new("groups.txt"),
+            "LIMITS_GROUP EXAMPLE\n\
+             LIMITS_GROUP_ITEM INST COMMAND_ONLY VALUE\n\
+             LIMITS_GROUP_ITEM INST STATUS VALUE\n\
+             LIMITS_GROUP_ITEM INST STATUS MISSING\n",
+            &mut diagnostics,
+        );
+        validate_limits_groups(&groups, &packets.packets, &mut diagnostics);
+        assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+        assert!(diagnostics
+            .iter()
+            .all(|d| d.message.contains("unknown telemetry item")));
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|d| d.location.line)
+                .collect::<Vec<_>>(),
+            [2, 4]
+        );
+    }
 
     #[test]
     fn parses_packet_and_items() {

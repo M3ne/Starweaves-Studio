@@ -44,6 +44,10 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   derived from `SYSTEM META` telemetry when present. `ModelOrigin` distinguishes
   generated objects from source declarations. Their locations point to the
   originating packet declaration, not a fictional item declaration.
+- Limits groups from `SYSTEM/cmd_tlm/limits_groups.txt` retain source
+  locations. Group and member names are case-normalized, and repeated group
+  declarations append members. The Rust loader checks references at load
+  time; Ruby defers lookup until the group is used.
 - Conversion definitions and generic Ruby conversion bodies are represented,
   not executed. The standalone packet parser returns source-defined packets;
   generated project entries are added by `load_project_model`.
@@ -92,6 +96,13 @@ Arguments are compared with the response class's `to_config` output, which may
 not preserve arbitrary custom constructor state. Class loading, response
 execution, and custom Ruby class validation are not implemented.
 
+Limits group names and membership are compared against Ruby for both project
+fixtures. Separate Ruby-backed cases cover mixed case, repeated declarations,
+duplicate members and empty groups. Rust currently only discovers the
+dedicated `SYSTEM/cmd_tlm/limits_groups.txt`; Ruby also accepts group
+declarations in other packet configuration files. Rust also diagnoses an item
+without a preceding group, which Ruby ignores.
+
 Numeric constraint resolution supports Ruby's named integer and float
 constants and `MIN`/`MAX` for supported item widths. Integer comparisons are
 exact within the model's `i128` range; unsupported widths produce diagnostics.
@@ -101,8 +112,9 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Extend baseline comparisons to limits groups, custom response and processor
-   classes, and other model fields. Extend conversion coverage to custom
+1. Support and compare limits groups declared in other packet configuration
+   files. Extend baseline comparisons to custom response and processor classes
+   and other model fields. Extend conversion coverage to custom
    classes and generic conversion overrides. Differentially validate limits
    declaration rules and diagnostics, including threshold ordering.
 2. Expand malformed-input and unknown-keyword differential tests, including

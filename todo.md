@@ -1,4 +1,4 @@
-# Phase 0 - Baseline and Acceptance Corpus
+# Phase 0  - Baseline and Acceptance Corpus
 
 - [x] Create this Phase 0 activity list.
 - [x] Inspect the migration plan and current-state documentation.
@@ -14,3 +14,9 @@
 - [x] Configure differential cases for every artifact category.
 - [x] Add the reproducible Phase 0 Docker runner.
 - [x] Close the Phase 0 exit gate.
+
+# Phase 1
+- [x] Limits groups: compare membership against Ruby.
+- [] Source-location audit: verify every loaded object and diagnostic.
+- [] Generated objects and overrides: cover SYSTEM META fallbacks.
+- [] Remaining configuration differences: expand fixture comparisons and document unsupported templates.
