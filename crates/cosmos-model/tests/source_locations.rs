@@ -1,8 +1,10 @@
-use cosmos_config::{parse_document, ConfigStatement, RawConfigBlock, SourceLocation};
+use cosmos_config::{
+    parse_document, ConfigStatement, DiagnosticSeverity, RawConfigBlock, SourceLocation,
+};
 use cosmos_model::{
     load_project_model, parse_packet_file_resolved, ConversionDefinition, ModelOrigin, PacketKind,
 };
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::SystemTime};
 
 fn source_at(location: &SourceLocation) -> String {
     let source = fs::read_to_string(&location.path)
@@ -355,6 +357,71 @@ fn malformed_packet_diagnostics_keep_their_source_locations() {
 }
 
 #[test]
+fn nested_macro_diagnostic_points_to_the_nested_declaration() {
+    let result = parse_packet_file_resolved(
+        "macros.txt",
+        "TELEMETRY INST STATUS BIG_ENDIAN\n  MACRO_APPEND_START 1 2\n \u{2003}MACRO_APPEND_START 3 4\n",
+        "INST",
+    );
+    let diagnostic = result
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.contains("cannot be nested"))
+        .expect("nested macro diagnostic");
+    assert_eq!(diagnostic.location.path, Path::new("macros.txt"));
+    assert_eq!(
+        (diagnostic.location.line, diagnostic.location.column),
+        (3, 3)
+    );
+}
+
+#[test]
+fn malformed_item_modifiers_report_their_own_locations() {
+    let result = parse_packet_file_resolved(
+        "modifiers.txt",
+        "TELEMETRY INST STATUS BIG_ENDIAN\n\
+         APPEND_ITEM VALUE 8 UINT\n\
+         \u{2003}STATE ONLY\n\
+         \u{2003}LIMITS DEFAULT bad ENABLED 1 2 3 4\n\
+         \u{2003}LIMITS_RESPONSE\n\
+         \u{2003}READ_CONVERSION\n\
+         \u{2003}POLY_READ_CONVERSION nope\n\
+         \u{2003}OVERFLOW BAD\n\
+         \u{2003}REQUIRED\n\
+         \u{2003}SEG_POLY_WRITE_CONVERSION 1\n",
+        "INST",
+    );
+    let cases = [
+        (3, "STATE requires"),
+        (4, "LIMITS has invalid"),
+        (5, "LIMITS_RESPONSE requires"),
+        (6, "READ_CONVERSION requires"),
+        (7, "non-numeric coefficient"),
+        (8, "unsupported OVERFLOW"),
+        (9, "REQUIRED only applies"),
+        (10, "requires at least two arguments"),
+    ];
+    assert_eq!(
+        result.diagnostics.len(),
+        cases.len(),
+        "{:?}",
+        result.diagnostics
+    );
+    for (line, message) in cases {
+        let diagnostic = result
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.message.contains(message))
+            .unwrap_or_else(|| panic!("{message}: {:?}", result.diagnostics));
+        assert_eq!(diagnostic.location.path, Path::new("modifiers.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (line, 2)
+        );
+    }
+}
+
+#[test]
 fn rejected_constraint_modifiers_do_not_steal_diagnostic_locations() {
     for (constraints, message, modifier) in [
         ("BAD 10 5", "not an integer constraint", "MINIMUM_VALUE"),
@@ -521,6 +588,51 @@ fn malformed_loop_body_diagnostic_maps_to_original_line() {
 }
 
 #[test]
+fn empty_loops_still_diagnose_unsupported_template_syntax() {
+    let result = parse_packet_file_resolved(
+        "empty-loop.txt",
+        "<% (2..1).each do |i| %>\n\
+         \u{2003}<% (1..2).each do |j| %>\n\
+         \u{2003}\u{2003}<%= unsupported_expression %>\n\
+         <% end %>\n\
+         <% end %>\n\
+         TELEMETRY INST STATUS BIG_ENDIAN\n",
+        "INST",
+    );
+    assert_eq!(result.diagnostics.len(), 1, "{:?}", result.diagnostics);
+    assert!(result.diagnostics[0]
+        .message
+        .contains("unsupported ERB expression"));
+    assert_eq!(
+        result.diagnostics[0].location.path,
+        Path::new("empty-loop.txt")
+    );
+    assert_eq!(
+        (
+            result.diagnostics[0].location.line,
+            result.diagnostics[0].location.column
+        ),
+        (3, 3)
+    );
+    assert_eq!(result.packets.len(), 1);
+}
+
+#[test]
+fn empty_loops_do_not_execute_partial_renders_or_interpolations() {
+    let result = parse_packet_file_resolved(
+        "empty-loop.txt",
+        "<% (2..1).each do |i| %>\n\
+         <%= render \"_not_present.txt\" %>\n\
+         APPEND_ITEM <%= @target_name %> 8 UINT\n\
+         <% end %>\n\
+         TELEMETRY INST STATUS BIG_ENDIAN\n",
+        "MULTILINE\nVALUE",
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(result.packets.len(), 1);
+}
+
+#[test]
 fn partial_template_errors_keep_the_partial_path() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../corpus/fixtures/cosmos-4.5.2/demo/targets/INST/cmd_tlm/template.txt");
@@ -588,5 +700,81 @@ fn inline_template_errors_point_to_the_offending_expression() {
             diagnostic.location.column,
             line[..line.find(marker).unwrap()].chars().count() + 1
         );
+    }
+}
+
+#[test]
+fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "starweaves-diagnostics-{}-{nonce}",
+        std::process::id()
+    ));
+    fs::create_dir(&root).expect("create isolated project");
+    let system = root.join("system").join("system.txt");
+    let target = root.join("targets").join("INST").join("target.txt");
+    let packet = root
+        .join("targets")
+        .join("INST")
+        .join("cmd_tlm")
+        .join("invalid.txt");
+    let tool = root.join("tools").join("example").join("example.txt");
+    let partial = tool.with_file_name("_partial.txt");
+    for (path, contents) in [
+            (&system, "DECLARE_TARGET INST\nDECLARE_TARGET ABSENT\n"),
+            (&target, "COMMANDS missing.txt\nTELEMETRY invalid.txt\n"),
+            (
+                &packet,
+                "TELEMETRY INST STATUS BIG_ENDIAN\n \u{2003}APPEND_ITEM TEMP bad UINT\n  SELECT_TELEMETRY INST MISSING\n",
+            ),
+            (&tool, "<%= render \"_partial.txt\" %>\n"),
+            (
+                &partial,
+                " \u{2003}<%= render \"_missing.txt\" %>\n  TITLE \"unfinished\n  BOGUS value\n",
+            ),
+        ] {
+            fs::create_dir_all(path.parent().unwrap()).expect("create fixture directory");
+            fs::write(path, contents).expect("write fixture");
+        }
+
+    let loaded = load_project_model(&root);
+    fs::remove_dir_all(&root).expect("remove isolated project");
+    assert!(loaded.project.is_some());
+    for (message, path, line, column) in [
+        (
+            "target 'ABSENT' has no target.txt",
+            root.join("targets").join("ABSENT").join("target.txt"),
+            1,
+            1,
+        ),
+        (
+            "cannot read packet definition",
+            packet.with_file_name("missing.txt"),
+            1,
+            1,
+        ),
+        ("not a valid non-negative integer", packet.clone(), 2, 3),
+        ("override references unknown packet", packet.clone(), 3, 3),
+        ("cannot read configuration file", partial.clone(), 1, 3),
+        ("unterminated quoted string", partial.clone(), 2, 9),
+        ("unknown tool keyword", partial.clone(), 3, 3),
+    ] {
+        let diagnostic = loaded
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.message.contains(message))
+            .unwrap_or_else(|| panic!("{message}: {:?}", loaded.diagnostics));
+        assert_eq!(diagnostic.location.path, path, "{diagnostic:?}");
+        assert_eq!(diagnostic.severity, DiagnosticSeverity::Error);
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (line, column)
+        );
+        if message == "cannot read configuration file" {
+            assert!(diagnostic.message.contains("_missing.txt"));
+        }
     }
 }

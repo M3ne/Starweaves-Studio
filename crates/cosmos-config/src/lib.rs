@@ -382,18 +382,25 @@ fn parse_render_include(line: &str) -> Option<String> {
 }
 
 fn read_tool_document(path: &Path) -> ConfigDocument {
-    fn read(path: &Path, stack: &mut Vec<PathBuf>) -> ConfigDocument {
+    fn read(
+        path: &Path,
+        stack: &mut Vec<PathBuf>,
+        include_location: Option<SourceLocation>,
+    ) -> ConfigDocument {
         let source = match fs::read_to_string(path) {
             Ok(source) => source,
             Err(exception) => {
                 return ConfigDocument {
                     diagnostics: vec![error(
-                        format!("cannot read configuration file: {exception}"),
-                        SourceLocation {
+                        format!(
+                            "cannot read configuration file '{}': {exception}",
+                            path.display()
+                        ),
+                        include_location.unwrap_or_else(|| SourceLocation {
                             path: path.to_path_buf(),
                             line: 1,
                             column: 1,
-                        },
+                        }),
                     )],
                     ..ConfigDocument::default()
                 };
@@ -434,7 +441,15 @@ fn read_tool_document(path: &Path) -> ConfigDocument {
                 continue;
             }
 
-            let partial = read(&include_path, stack);
+            let partial = read(
+                &include_path,
+                stack,
+                Some(SourceLocation {
+                    path: path.to_path_buf(),
+                    line: line_number,
+                    column,
+                }),
+            );
             let insertion_index = document
                 .statements
                 .iter()
@@ -450,7 +465,7 @@ fn read_tool_document(path: &Path) -> ConfigDocument {
         document
     }
 
-    read(path, &mut Vec::new())
+    read(path, &mut Vec::new(), None)
 }
 
 fn is_known_system_keyword(keyword: &str) -> bool {

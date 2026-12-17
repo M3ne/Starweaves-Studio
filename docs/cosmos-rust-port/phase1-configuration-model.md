@@ -43,7 +43,9 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   evaluated. Loop variables must be valid supported local identifiers, and
   standalone ERB comments must end on the same line without trailing text.
   An `end` without a matching supported loop is diagnosed. Recursive partials
-  are detected using file identity when available.
+  are detected using file identity when available. Inline template syntax in
+  zero-iteration loops is checked without emitting output or reading their
+  partials.
 - Project loading adds the reserved telemetry time/count items and a command
   derived from `SYSTEM META` telemetry when present. `ModelOrigin` distinguishes
   generated objects from source declarations. Their locations point to the
@@ -72,7 +74,9 @@ characters inserted by an expression map to the start of that expression.
 Expressions that expand to multiple lines are rejected with a diagnostic.
 Unsupported or malformed ERB tags point to the tag itself, including after
 other interpolations. Invalid constraint modifiers do not replace the source
-location of an earlier effective value.
+location of an earlier effective value. A missing tool partial is reported at
+its render declaration, with the missing path in the message. Other missing
+project or packet files use the missing path with line and column set to 1.
 
 System, target and tool configurations identify their source file by path.
 Alias declarations retain their own location in the system configuration,
@@ -84,11 +88,11 @@ the retained source statements rather than separate per-field locations.
 
 The source-location audit checks objects loaded from both fixtures and
 diagnostic cases for configuration validation, malformed packets, overrides,
-generic blocks, unsupported templates, partials and loops. Tests cover Unicode
-indentation and errors after interpolation, including errors inside included
-files. They also cover malformed constraint modifiers and errors following
-earlier template substitutions. They do not exhaustively verify every
-malformed input or compare all diagnostics with Ruby.
+generic blocks, item modifiers, limits groups, unsupported templates, partials
+and loops. End-to-end project tests cover missing files and diagnostics inside
+included tools. Tests also cover Unicode indentation, malformed constraint
+modifiers and errors following template substitutions. They do not
+exhaustively verify every malformed input or compare all diagnostics with Ruby.
 
 ## Verification
 

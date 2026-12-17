@@ -601,19 +601,19 @@ fn is_erb_end(line: &str) -> bool {
 fn expand_lines(
     path: &Path,
     lines: &[&str],
-    start: usize,
-    end: usize,
+    range: std::ops::Range<usize>,
     target_name: &str,
     locals: &HashMap<String, i64>,
     stack: &[PathBuf],
+    validation_only: bool,
 ) -> TemplateExpansion {
     let mut source = String::new();
     let mut locations = Vec::new();
     let mut columns = Vec::new();
     let mut diagnostics = Vec::new();
-    let mut index = start;
+    let mut index = range.start;
 
-    while index < end {
+    while index < range.end {
         let line = lines[index];
         let trimmed = line.trim();
         let column = line
@@ -647,22 +647,26 @@ fn expand_lines(
                 ));
                 break;
             };
-            for value in minimum..=maximum {
+            let emit = !validation_only && minimum <= maximum;
+            let last = if emit { maximum } else { minimum };
+            for value in minimum..=last {
                 let mut loop_locals = locals.clone();
                 loop_locals.insert(variable.clone(), value);
                 let expansion = expand_lines(
                     path,
                     lines,
-                    index + 1,
-                    matching_end,
+                    index + 1..matching_end,
                     target_name,
                     &loop_locals,
                     stack,
+                    !emit,
                 );
                 diagnostics.extend(expansion.diagnostics);
-                source.push_str(&expansion.source.source);
-                locations.extend(expansion.source.locations);
-                columns.extend(expansion.source.columns);
+                if emit {
+                    source.push_str(&expansion.source.source);
+                    locations.extend(expansion.source.locations);
+                    columns.extend(expansion.source.columns);
+                }
             }
             index = matching_end + 1;
             continue;
@@ -704,6 +708,10 @@ fn expand_lines(
         }
 
         if let Some((partial, partial_locals)) = parse_render(trimmed) {
+            if validation_only {
+                index += 1;
+                continue;
+            }
             let partial_path = path
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
@@ -757,7 +765,15 @@ fn expand_lines(
 
         if trimmed.starts_with("<%") {
             if trimmed.starts_with("<%=") {
-                match replace_erbs(line, target_name, locals) {
+                match replace_erbs(
+                    line,
+                    if validation_only {
+                        "TARGET"
+                    } else {
+                        target_name
+                    },
+                    locals,
+                ) {
                     Ok((expanded, line_columns)) => {
                         source.push_str(&expanded);
                         source.push('\n');
@@ -791,7 +807,15 @@ fn expand_lines(
             continue;
         }
 
-        let (expanded, line_columns) = match replace_erbs(line, target_name, locals) {
+        let (expanded, line_columns) = match replace_erbs(
+            line,
+            if validation_only {
+                "TARGET"
+            } else {
+                target_name
+            },
+            locals,
+        ) {
             Ok(expanded) => expanded,
             Err((message, error_column)) => {
                 diagnostics.push(diagnostic(
@@ -840,11 +864,11 @@ fn expand_template(
     expand_lines(
         path,
         &lines,
-        0,
-        lines.len(),
+        0..lines.len(),
         target_name,
         locals,
         &next_stack,
+        false,
     )
 }
 
@@ -2210,10 +2234,10 @@ fn parse_packet_document(
     for statement in document.statements {
         match statement.keyword.as_str() {
             "MACRO_APPEND_START" => {
-                if let Some(previous) = macro_append.take() {
+                if macro_append.take().is_some() {
                     result.diagnostics.push(diagnostic(
                         "MACRO_APPEND_START cannot be nested",
-                        previous.location,
+                        statement.location.clone(),
                     ));
                 }
                 if statement.arguments.len() < 2 || statement.arguments.len() > 3 {
@@ -2938,6 +2962,37 @@ mod tests {
                 .collect::<Vec<_>>(),
             [1, 2, 4]
         );
+    }
+
+    #[test]
+    fn limits_group_diagnostics_identify_the_offending_declarations() {
+        let mut diagnostics = Vec::new();
+        let groups = parse_limits_groups(
+            Path::new("groups.txt"),
+            " \u{2003}LIMITS_GROUP_ITEM INST STATUS VALUE\n\
+             \u{2003}LIMITS_GROUP\n\
+             LIMITS_GROUP GOOD\n\
+             \u{2003}\u{2003}LIMITS_GROUP_ITEM INST STATUS MISSING\n\
+             \u{2003}UNKNOWN value\n",
+            &mut diagnostics,
+        );
+        validate_limits_groups(&groups, &[], &mut diagnostics);
+        for (message, line, column) in [
+            ("no preceding LIMITS_GROUP", 1, 3),
+            ("invalid parameters", 2, 2),
+            ("unknown telemetry item", 4, 3),
+            ("unknown limits group keyword", 5, 2),
+        ] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.message.contains(message))
+                .unwrap_or_else(|| panic!("{message}: {diagnostics:?}"));
+            assert_eq!(diagnostic.location.path, Path::new("groups.txt"));
+            assert_eq!(
+                (diagnostic.location.line, diagnostic.location.column),
+                (line, column)
+            );
+        }
     }
 
     #[test]
