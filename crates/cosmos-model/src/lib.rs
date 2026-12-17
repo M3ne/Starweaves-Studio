@@ -41,6 +41,7 @@ pub enum ItemKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemDefinition {
     pub name: String,
+    pub id_value: Option<String>,
     pub bit_offset: i64,
     pub bit_size: usize,
     pub data_type: DataType,
@@ -53,8 +54,13 @@ pub struct ItemDefinition {
     pub states: Vec<StateDefinition>,
     pub limits: Vec<LimitSetDefinition>,
     pub conversions: Vec<ConversionDefinition>,
+    pub generic_conversions: Vec<cosmos_config::RawConfigBlock>,
+    pub metadata: HashMap<String, Vec<String>>,
     pub units: Option<Units>,
     pub format_string: Option<String>,
+    pub required: bool,
+    pub overflow: Option<String>,
+    pub overlap: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -103,6 +109,22 @@ pub enum ConversionDefinition {
         arguments: Vec<String>,
         location: SourceLocation,
     },
+    SegmentedRead {
+        arguments: Vec<String>,
+        location: SourceLocation,
+    },
+    SegmentedWrite {
+        arguments: Vec<String>,
+        location: SourceLocation,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProcessorDefinition {
+    pub name: String,
+    pub class_name: String,
+    pub arguments: Vec<String>,
+    pub location: SourceLocation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,6 +144,13 @@ pub struct PacketDefinition {
     pub length_bits: usize,
     pub location: SourceLocation,
     pub source_statements: Vec<cosmos_config::ConfigStatement>,
+    pub processors: Vec<ProcessorDefinition>,
+    pub allow_short: bool,
+    pub disabled: bool,
+    pub disable_messages: bool,
+    pub hidden: bool,
+    pub hazardous_description: Option<String>,
+    pub metadata: HashMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -541,6 +570,19 @@ fn remap_document(document: &mut ConfigDocument, expanded: &ExpandedSource) {
             diagnostic.location = location.clone();
         }
     }
+    for block in &mut document.generic_blocks {
+        if let Some(location) = expanded
+            .locations
+            .get(block.location.line.saturating_sub(1))
+        {
+            block.location = location.clone();
+        }
+        if let Some(end_location) = &mut block.end_location {
+            if let Some(location) = expanded.locations.get(end_location.line.saturating_sub(1)) {
+                *end_location = location.clone();
+            }
+        }
+    }
 }
 
 fn parse_fixed_item(
@@ -573,12 +615,8 @@ fn parse_fixed_item(
         &statement.location,
     )?;
     let description = statement.arguments.last().cloned().unwrap_or_default();
-    let array_length = if kind == ItemKind::ArrayParameter {
-        statement
-            .arguments
-            .get(4)
-            .map(|value| parse_offset(value, &statement.location))
-            .transpose()?
+    let array_length = if matches!(kind, ItemKind::ArrayItem | ItemKind::ArrayParameter) {
+        Some(parse_array_length(statement, 4, bit_size)?)
     } else {
         None
     };
@@ -586,9 +624,34 @@ fn parse_fixed_item(
         "PARAMETER" | "ID_PARAMETER" => value_constraints(statement, 4, data_type),
         _ => ValueConstraints::default(),
     };
+    let id_value = if statement.keyword == "ID_ITEM" {
+        statement.arguments.get(4).cloned()
+    } else if statement.keyword == "ID_PARAMETER" {
+        let index = if matches!(data_type, DataType::String | DataType::Block) {
+            4
+        } else {
+            6
+        };
+        statement.arguments.get(index).cloned()
+    } else {
+        None
+    };
+    if statement.keyword.starts_with("ID_") && data_type == DataType::Derived {
+        return Err(diagnostic(
+            "DERIVED data type is not valid for identifiers",
+            statement.location.clone(),
+        ));
+    }
+    if statement.keyword.starts_with("ID_") && id_value.is_none() {
+        return Err(diagnostic(
+            "identifier item is missing its ID value",
+            statement.location.clone(),
+        ));
+    }
 
     Ok(ItemDefinition {
         name: name.clone(),
+        id_value,
         bit_offset,
         bit_size,
         data_type,
@@ -601,8 +664,13 @@ fn parse_fixed_item(
         states: Vec::new(),
         limits: Vec::new(),
         conversions: Vec::new(),
+        generic_conversions: Vec::new(),
+        metadata: HashMap::new(),
         units: None,
         format_string: None,
+        required: false,
+        overflow: None,
+        overlap: false,
     })
 }
 
@@ -631,12 +699,8 @@ fn parse_append_item(
         &statement.location,
     )?;
     let description = statement.arguments.last().cloned().unwrap_or_default();
-    let array_length = if kind == ItemKind::ArrayItem {
-        statement
-            .arguments
-            .get(3)
-            .map(|value| parse_offset(value, &statement.location))
-            .transpose()?
+    let array_length = if matches!(kind, ItemKind::ArrayItem | ItemKind::ArrayParameter) {
+        Some(parse_array_length(statement, 3, bit_size)?)
     } else {
         None
     };
@@ -644,9 +708,34 @@ fn parse_append_item(
         "APPEND_PARAMETER" | "APPEND_ID_PARAMETER" => value_constraints(statement, 3, data_type),
         _ => ValueConstraints::default(),
     };
+    let id_value = if statement.keyword == "APPEND_ID_ITEM" {
+        statement.arguments.get(3).cloned()
+    } else if statement.keyword == "APPEND_ID_PARAMETER" {
+        let index = if matches!(data_type, DataType::String | DataType::Block) {
+            3
+        } else {
+            5
+        };
+        statement.arguments.get(index).cloned()
+    } else {
+        None
+    };
+    if statement.keyword.contains("ID_") && data_type == DataType::Derived {
+        return Err(diagnostic(
+            "DERIVED data type is not valid for identifiers",
+            statement.location.clone(),
+        ));
+    }
+    if statement.keyword.contains("ID_") && id_value.is_none() {
+        return Err(diagnostic(
+            "identifier item is missing its ID value",
+            statement.location.clone(),
+        ));
+    }
 
     Ok(ItemDefinition {
         name: name.clone(),
+        id_value,
         bit_offset: next_offset as i64,
         bit_size,
         data_type,
@@ -659,9 +748,43 @@ fn parse_append_item(
         states: Vec::new(),
         limits: Vec::new(),
         conversions: Vec::new(),
+        generic_conversions: Vec::new(),
+        metadata: HashMap::new(),
         units: None,
         format_string: None,
+        required: false,
+        overflow: None,
+        overlap: false,
     })
+}
+
+fn parse_array_length(
+    statement: &cosmos_config::ConfigStatement,
+    total_bits_index: usize,
+    item_bit_size: usize,
+) -> Result<i64, Diagnostic> {
+    let total_bits = parse_offset(
+        statement.arguments.get(total_bits_index).ok_or_else(|| {
+            diagnostic(
+                "array item is missing its total bit size",
+                statement.location.clone(),
+            )
+        })?,
+        &statement.location,
+    )?;
+    let item_bit_size = i64::try_from(item_bit_size).map_err(|_| {
+        diagnostic(
+            "array item bit size exceeds the supported range",
+            statement.location.clone(),
+        )
+    })?;
+    if item_bit_size == 0 {
+        return Err(diagnostic(
+            "array item bit size must be greater than zero",
+            statement.location.clone(),
+        ));
+    }
+    Ok(total_bits.div_euclid(item_bit_size))
 }
 
 fn value_constraints(
@@ -699,7 +822,11 @@ fn parse_integer_literal(value: &str) -> Option<i128> {
     Some(if negative { -integer } else { integer })
 }
 
-fn parse_item_metadata(item: &mut ItemDefinition, diagnostics: &mut Vec<Diagnostic>) {
+fn parse_item_metadata(
+    item: &mut ItemDefinition,
+    packet_kind: PacketKind,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     for statement in item.source_statements.iter().skip(1) {
         let invalid = |message: String| diagnostic(message, statement.location.clone());
         match statement.keyword.as_str() {
@@ -781,6 +908,74 @@ fn parse_item_metadata(item: &mut ItemDefinition, diagnostics: &mut Vec<Diagnost
                 }
                 item.format_string = statement.arguments.first().cloned();
             }
+            "MINIMUM_VALUE" | "MAXIMUM_VALUE" | "DEFAULT_VALUE" => {
+                if statement.arguments.len() != 1 {
+                    diagnostics.push(invalid(format!("{} requires one value", statement.keyword)));
+                    continue;
+                }
+                if packet_kind != PacketKind::Command {
+                    diagnostics.push(invalid(format!(
+                        "{} only applies to command parameters",
+                        statement.keyword
+                    )));
+                    continue;
+                }
+                let value = statement.arguments[0].clone();
+                match statement.keyword.as_str() {
+                    "MINIMUM_VALUE" => item.constraints.minimum = Some(value),
+                    "MAXIMUM_VALUE" => item.constraints.maximum = Some(value),
+                    _ => item.constraints.default_value = Some(value),
+                }
+            }
+            "DESCRIPTION" => {
+                if statement.arguments.len() != 1 {
+                    diagnostics.push(invalid("DESCRIPTION requires one value".to_string()));
+                    continue;
+                }
+                item.description = statement.arguments[0].clone();
+            }
+            "META" => {
+                if statement.arguments.is_empty() {
+                    diagnostics.push(invalid("META requires a name".to_string()));
+                    continue;
+                }
+                item.metadata.insert(
+                    statement.arguments[0].to_uppercase(),
+                    statement.arguments.iter().skip(1).cloned().collect(),
+                );
+            }
+            "REQUIRED" | "OVERLAP" => {
+                if !statement.arguments.is_empty() {
+                    diagnostics.push(invalid(format!(
+                        "{} does not accept parameters",
+                        statement.keyword
+                    )));
+                    continue;
+                }
+                match statement.keyword.as_str() {
+                    "REQUIRED" if packet_kind == PacketKind::Command => item.required = true,
+                    "REQUIRED" => diagnostics.push(invalid(
+                        "REQUIRED only applies to command parameters".to_string(),
+                    )),
+                    "OVERLAP" => item.overlap = true,
+                    _ => unreachable!(),
+                }
+            }
+            "OVERFLOW" => {
+                if statement.arguments.len() != 1 {
+                    diagnostics.push(invalid("OVERFLOW requires one value".to_string()));
+                    continue;
+                }
+                let value = statement.arguments[0].to_uppercase();
+                if !matches!(
+                    value.as_str(),
+                    "ERROR" | "ERROR_ALLOW_HEX" | "TRUNCATE" | "SATURATE"
+                ) {
+                    diagnostics.push(invalid(format!("unsupported OVERFLOW mode '{value}'")));
+                    continue;
+                }
+                item.overflow = Some(value);
+            }
             "POLY_READ_CONVERSION" | "POLY_WRITE_CONVERSION" => {
                 let coefficients: Result<Vec<f64>, _> = statement
                     .arguments
@@ -832,6 +1027,28 @@ fn parse_item_metadata(item: &mut ItemDefinition, diagnostics: &mut Vec<Diagnost
                 } else {
                     ConversionDefinition::NamedWrite {
                         name: name.clone(),
+                        arguments,
+                        location: statement.location.clone(),
+                    }
+                };
+                item.conversions.push(conversion);
+            }
+            "SEG_POLY_READ_CONVERSION" | "SEG_POLY_WRITE_CONVERSION" => {
+                if statement.arguments.len() < 2 {
+                    diagnostics.push(invalid(format!(
+                        "{} requires at least two arguments",
+                        statement.keyword
+                    )));
+                    continue;
+                }
+                let arguments = statement.arguments.clone();
+                let conversion = if statement.keyword == "SEG_POLY_READ_CONVERSION" {
+                    ConversionDefinition::SegmentedRead {
+                        arguments,
+                        location: statement.location.clone(),
+                    }
+                } else {
+                    ConversionDefinition::SegmentedWrite {
                         arguments,
                         location: statement.location.clone(),
                     }
@@ -926,22 +1143,31 @@ fn is_modifier(keyword: &str) -> bool {
             | "WRITE_CONVERSION"
             | "POLY_READ_CONVERSION"
             | "POLY_WRITE_CONVERSION"
+            | "SEG_POLY_READ_CONVERSION"
+            | "SEG_POLY_WRITE_CONVERSION"
             | "GENERIC_WRITE_CONVERSION_START"
             | "GENERIC_WRITE_CONVERSION_END"
+            | "GENERIC_READ_CONVERSION_START"
+            | "GENERIC_READ_CONVERSION_END"
+            | "MINIMUM_VALUE"
+            | "MAXIMUM_VALUE"
             | "REQUIRED"
-            | "HAZARDOUS"
             | "OVERFLOW"
             | "OVERLAP"
             | "META"
-            | "PROCESSOR"
             | "SELECT_ITEM"
             | "SELECT_PARAMETER"
             | "DELETE_ITEM"
             | "DELETE_PARAMETER"
             | "DEFAULT_VALUE"
             | "DESCRIPTION"
-            | "DISABLED"
-            | "DISABLE_MESSAGES"
+    )
+}
+
+fn is_packet_modifier(keyword: &str) -> bool {
+    matches!(
+        keyword,
+        "ALLOW_SHORT" | "HAZARDOUS" | "PROCESSOR" | "DISABLE_MESSAGES" | "HIDDEN" | "DISABLED"
     )
 }
 
@@ -958,13 +1184,38 @@ pub fn parse_packet_file_resolved(
     let expansion = expand_template(path, source, target_name, &HashMap::new(), &[]);
     let mut document = parse_document(path, &expansion.source.source);
     remap_document(&mut document, &expansion.source);
+    let generic_blocks = std::mem::take(&mut document.generic_blocks);
     let mut result = PacketParseResult {
         packets: Vec::new(),
         overrides: Vec::new(),
         diagnostics: expansion.diagnostics,
     };
     result.diagnostics.append(&mut document.diagnostics);
-    parse_packet_document(document, result)
+    let mut result = parse_packet_document(document, result);
+    for block in generic_blocks {
+        let item = result
+            .packets
+            .iter_mut()
+            .flat_map(|packet| &mut packet.items)
+            .find(|item| {
+                item.source_statements.iter().any(|statement| {
+                    statement.location == block.location
+                        && matches!(
+                            statement.keyword.as_str(),
+                            "GENERIC_READ_CONVERSION_START" | "GENERIC_WRITE_CONVERSION_START"
+                        )
+                })
+            });
+        if let Some(item) = item {
+            item.generic_conversions.push(block);
+        } else {
+            result.diagnostics.push(diagnostic(
+                "generic conversion block has no current item",
+                block.location,
+            ));
+        }
+    }
+    result
 }
 
 pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
@@ -1294,7 +1545,7 @@ fn parse_packet_document(
         }
 
         if let Some((target, packet)) = selected_packet.as_ref() {
-            if is_modifier(&statement.keyword) {
+            if is_modifier(&statement.keyword) || is_packet_modifier(&statement.keyword) {
                 result.overrides.push(PacketOverride {
                     target: target.clone(),
                     packet: packet.clone(),
@@ -1363,9 +1614,51 @@ fn parse_packet_document(
                     length_bits: 0,
                     location: statement.location.clone(),
                     source_statements: vec![statement],
+                    processors: Vec::new(),
+                    allow_short: false,
+                    disabled: false,
+                    disable_messages: false,
+                    hidden: false,
+                    hazardous_description: None,
+                    metadata: HashMap::new(),
                 });
             }
-            "ITEM" | "PARAMETER" | "ID_ITEM" | "ID_PARAMETER" => {
+            "PROCESSOR" => {
+                let Some(packet) = result.packets.last_mut() else {
+                    result
+                        .diagnostics
+                        .push(diagnostic("PROCESSOR has no packet", statement.location));
+                    continue;
+                };
+                if statement.arguments.len() < 2 {
+                    result.diagnostics.push(diagnostic(
+                        "PROCESSOR requires a name and class",
+                        statement.location,
+                    ));
+                    continue;
+                }
+                let name = statement.arguments[0].clone();
+                if packet
+                    .processors
+                    .iter()
+                    .any(|processor| processor.name == name)
+                {
+                    result.diagnostics.push(diagnostic(
+                        format!("duplicate processor '{name}' in packet '{}'", packet.name),
+                        statement.location,
+                    ));
+                    continue;
+                }
+                packet.processors.push(ProcessorDefinition {
+                    name,
+                    class_name: statement.arguments[1].clone(),
+                    arguments: statement.arguments.iter().skip(2).cloned().collect(),
+                    location: statement.location,
+                });
+            }
+            "ALLOW_SHORT" | "HAZARDOUS" | "DISABLED" | "DISABLE_MESSAGES" | "HIDDEN" | "META" => {}
+            "ITEM" | "PARAMETER" | "ID_ITEM" | "ID_PARAMETER" | "ARRAY_ITEM"
+            | "ARRAY_PARAMETER" => {
                 let Some(packet) = result.packets.last_mut() else {
                     result.diagnostics.push(diagnostic(
                         "item declaration has no packet",
@@ -1373,13 +1666,15 @@ fn parse_packet_document(
                     ));
                     continue;
                 };
-                let kind = if statement.keyword == "ITEM" || statement.keyword == "ID_ITEM" {
-                    ItemKind::Item
-                } else {
-                    ItemKind::Parameter
+                let kind = match statement.keyword.as_str() {
+                    "ITEM" | "ID_ITEM" => ItemKind::Item,
+                    "ARRAY_ITEM" => ItemKind::ArrayItem,
+                    "ARRAY_PARAMETER" => ItemKind::ArrayParameter,
+                    _ => ItemKind::Parameter,
                 };
                 let data_type_index = match statement.keyword.as_str() {
-                    "ITEM" | "PARAMETER" | "ID_ITEM" | "ID_PARAMETER" => 3,
+                    "ITEM" | "PARAMETER" | "ID_ITEM" | "ID_PARAMETER" | "ARRAY_ITEM"
+                    | "ARRAY_PARAMETER" => 3,
                     _ => unreachable!(),
                 };
                 match parse_fixed_item(&statement, kind, data_type_index) {
@@ -1393,7 +1688,11 @@ fn parse_packet_document(
                     Err(value) => result.diagnostics.push(value),
                 }
             }
-            "APPEND_ITEM" | "APPEND_PARAMETER" | "APPEND_ID_ITEM" | "APPEND_ID_PARAMETER" => {
+            "APPEND_ITEM"
+            | "APPEND_PARAMETER"
+            | "APPEND_ID_ITEM"
+            | "APPEND_ID_PARAMETER"
+            | "APPEND_ARRAY_PARAMETER" => {
                 let Some(packet) = result.packets.last_mut() else {
                     result.diagnostics.push(diagnostic(
                         "item declaration has no packet",
@@ -1401,12 +1700,10 @@ fn parse_packet_document(
                     ));
                     continue;
                 };
-                let kind = if statement.keyword == "APPEND_ITEM"
-                    || statement.keyword == "APPEND_ID_ITEM"
-                {
-                    ItemKind::Item
-                } else {
-                    ItemKind::Parameter
+                let kind = match statement.keyword.as_str() {
+                    "APPEND_ITEM" | "APPEND_ID_ITEM" => ItemKind::Item,
+                    "APPEND_ARRAY_PARAMETER" => ItemKind::ArrayParameter,
+                    _ => ItemKind::Parameter,
                 };
                 match parse_append_item(&statement, kind, 2, packet.length_bits) {
                     Ok(item) => {
@@ -1432,25 +1729,6 @@ fn parse_packet_document(
                     Err(value) => result.diagnostics.push(value),
                 }
             }
-            "ARRAY_PARAMETER" => {
-                let Some(packet) = result.packets.last_mut() else {
-                    result.diagnostics.push(diagnostic(
-                        "item declaration has no packet",
-                        statement.location.clone(),
-                    ));
-                    continue;
-                };
-                match parse_fixed_item(&statement, ItemKind::ArrayParameter, 3) {
-                    Ok(item) => {
-                        let end = item.bit_offset + storage_size(&item) as i64;
-                        if end > 0 {
-                            packet.length_bits = packet.length_bits.max(end as usize);
-                        }
-                        packet.items.push(item);
-                    }
-                    Err(value) => result.diagnostics.push(value),
-                }
-            }
             "SELECT_TELEMETRY" | "SELECT_COMMAND" => {}
             keyword if is_modifier(keyword) => {}
             _ => result.diagnostics.push(diagnostic(
@@ -1461,8 +1739,90 @@ fn parse_packet_document(
     }
 
     for packet in &mut result.packets {
+        let mut item_declarations_started = false;
+        for statement in &packet.source_statements {
+            if matches!(
+                statement.keyword.as_str(),
+                "ITEM"
+                    | "PARAMETER"
+                    | "ID_ITEM"
+                    | "ID_PARAMETER"
+                    | "ARRAY_ITEM"
+                    | "ARRAY_PARAMETER"
+                    | "APPEND_ITEM"
+                    | "APPEND_PARAMETER"
+                    | "APPEND_ARRAY_ITEM"
+                    | "APPEND_ARRAY_PARAMETER"
+                    | "APPEND_ID_ITEM"
+                    | "APPEND_ID_PARAMETER"
+            ) {
+                item_declarations_started = true;
+            }
+            match statement.keyword.as_str() {
+                "ALLOW_SHORT" if statement.arguments.len() <= 1 => packet.allow_short = true,
+                "ALLOW_SHORT" => result.diagnostics.push(diagnostic(
+                    "ALLOW_SHORT accepts at most one argument",
+                    statement.location.clone(),
+                )),
+                "HAZARDOUS" if statement.arguments.len() <= 1 => {
+                    packet.hazardous_description = statement.arguments.first().cloned();
+                }
+                "HAZARDOUS" => result.diagnostics.push(diagnostic(
+                    "HAZARDOUS accepts at most one argument",
+                    statement.location.clone(),
+                )),
+                "DISABLED" | "HIDDEN" if statement.arguments.is_empty() => {
+                    packet.hidden = true;
+                    if statement.keyword == "DISABLED" {
+                        packet.disabled = true;
+                    }
+                }
+                "DISABLE_MESSAGES" if statement.arguments.is_empty() => {
+                    packet.disable_messages = true
+                }
+                "DISABLED" | "HIDDEN" | "DISABLE_MESSAGES" => result.diagnostics.push(diagnostic(
+                    format!("{} does not accept parameters", statement.keyword),
+                    statement.location.clone(),
+                )),
+                "META" if !item_declarations_started && !statement.arguments.is_empty() => {
+                    packet.metadata.insert(
+                        statement.arguments[0].to_uppercase(),
+                        statement.arguments.iter().skip(1).cloned().collect(),
+                    );
+                }
+                "META" if !item_declarations_started => result.diagnostics.push(diagnostic(
+                    "META requires a name",
+                    statement.location.clone(),
+                )),
+                _ => {}
+            }
+        }
         for item in &mut packet.items {
-            parse_item_metadata(item, &mut result.diagnostics);
+            if matches!(item.kind, ItemKind::Item | ItemKind::ArrayItem)
+                && packet.kind != PacketKind::Telemetry
+            {
+                result.diagnostics.push(diagnostic(
+                    "ITEM types are only valid in telemetry packets",
+                    item.location.clone(),
+                ));
+            }
+            if matches!(item.kind, ItemKind::Parameter | ItemKind::ArrayParameter)
+                && packet.kind != PacketKind::Command
+            {
+                result.diagnostics.push(diagnostic(
+                    "PARAMETER types are only valid in command packets",
+                    item.location.clone(),
+                ));
+            }
+            if matches!(item.kind, ItemKind::ArrayItem | ItemKind::ArrayParameter)
+                && item.data_type == DataType::Derived
+            {
+                result.diagnostics.push(diagnostic(
+                    "DERIVED data type is not valid for arrays",
+                    item.location.clone(),
+                ));
+            }
+            parse_item_metadata(item, packet.kind, &mut result.diagnostics);
             if let Err(message) = validate_constraints(item) {
                 result
                     .diagnostics
@@ -1544,6 +1904,80 @@ fn apply_packet_overrides(
                     ));
                 }
             }
+            "ALLOW_SHORT" if override_entry.statement.arguments.len() <= 1 => {
+                packet.allow_short = true;
+                packet.source_statements.push(override_entry.statement);
+            }
+            "HAZARDOUS" if override_entry.statement.arguments.len() <= 1 => {
+                packet.hazardous_description = override_entry.statement.arguments.first().cloned();
+                packet.source_statements.push(override_entry.statement);
+            }
+            "DISABLE_MESSAGES" if override_entry.statement.arguments.is_empty() => {
+                packet.disable_messages = true;
+                packet.source_statements.push(override_entry.statement);
+            }
+            "DISABLED" | "HIDDEN" if override_entry.statement.arguments.is_empty() => {
+                packet.hidden = true;
+                if override_entry.statement.keyword == "DISABLED" {
+                    packet.disabled = true;
+                }
+                packet.source_statements.push(override_entry.statement);
+            }
+            "PROCESSOR" if override_entry.statement.arguments.len() >= 2 => {
+                let name = override_entry.statement.arguments[0].clone();
+                if packet
+                    .processors
+                    .iter()
+                    .any(|processor| processor.name == name)
+                {
+                    diagnostics.push(diagnostic(
+                        format!("duplicate processor '{name}' in packet '{}'", packet.name),
+                        override_entry.statement.location,
+                    ));
+                    continue;
+                }
+                packet.processors.push(ProcessorDefinition {
+                    name,
+                    class_name: override_entry.statement.arguments[1].clone(),
+                    arguments: override_entry
+                        .statement
+                        .arguments
+                        .iter()
+                        .skip(2)
+                        .cloned()
+                        .collect(),
+                    location: override_entry.statement.location.clone(),
+                });
+                packet.source_statements.push(override_entry.statement);
+            }
+            "META" if override_entry.item.is_none() => {
+                if let Some(name) = override_entry.statement.arguments.first() {
+                    packet.metadata.insert(
+                        name.to_uppercase(),
+                        override_entry
+                            .statement
+                            .arguments
+                            .iter()
+                            .skip(1)
+                            .cloned()
+                            .collect(),
+                    );
+                    packet.source_statements.push(override_entry.statement);
+                } else {
+                    diagnostics.push(diagnostic(
+                        "META requires a name",
+                        override_entry.statement.location,
+                    ));
+                }
+            }
+            "ALLOW_SHORT" | "HAZARDOUS" | "DISABLE_MESSAGES" | "DISABLED" | "HIDDEN"
+            | "PROCESSOR" => diagnostics.push(diagnostic(
+                format!(
+                    "invalid parameters for '{}'",
+                    override_entry.statement.keyword
+                ),
+                override_entry.statement.location,
+            )),
             _ => {
                 if let Some(item_name) = override_entry.item.as_deref() {
                     if let Some(item) = packet.items.iter_mut().find(|item| item.name == item_name)
@@ -1572,7 +2006,7 @@ fn apply_packet_overrides(
             item.conversions.clear();
             item.units = None;
             item.format_string = None;
-            parse_item_metadata(item, diagnostics);
+            parse_item_metadata(item, packet.kind, diagnostics);
         }
     }
 }
@@ -1598,6 +2032,105 @@ mod tests {
     }
 
     #[test]
+    fn models_processors_segmented_conversions_and_item_metadata() {
+        let result = parse_packet_file(
+            "telemetry.txt",
+            "COMMAND INST STATUS BIG_ENDIAN \"Status\"\n\
+             ALLOW_SHORT\n\
+             HAZARDOUS \"May damage hardware\"\n\
+             DISABLE_MESSAGES\n\
+             DISABLED\n\
+             META TYPE \"status\"\n\
+             PROCESSOR TEMP1 statistics_processor.rb TEMP1 100\n\
+             APPEND_PARAMETER VALUE 16 UINT 0 100 5 \"Value\"\n\
+             MINIMUM_VALUE 0\n\
+             MAXIMUM_VALUE 100\n\
+             DEFAULT_VALUE 5\n\
+             DESCRIPTION \"Updated value\"\n\
+             REQUIRED\n\
+             OVERFLOW ERROR_ALLOW_HEX\n\
+             META SOURCE \"sensor\"\n\
+             SEG_POLY_READ_CONVERSION 0 10 1.0 0.0\n\
+             GENERIC_READ_CONVERSION_START UINT 8\n\
+               value = packet.read('VALUE')\n\
+             GENERIC_READ_CONVERSION_END\n",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        let packet = &result.packets[0];
+        assert!(packet.allow_short);
+        assert!(packet.disabled);
+        assert!(packet.hidden);
+        assert!(packet.disable_messages);
+        assert_eq!(
+            packet.hazardous_description.as_deref(),
+            Some("May damage hardware")
+        );
+        assert_eq!(
+            packet.metadata.get("TYPE").map(Vec::as_slice),
+            Some(&["status".to_string()][..])
+        );
+        assert_eq!(packet.processors.len(), 1);
+        assert_eq!(packet.processors[0].name, "TEMP1");
+        assert_eq!(packet.processors[0].class_name, "statistics_processor.rb");
+        let item = &packet.items[0];
+        assert_eq!(item.constraints.minimum.as_deref(), Some("0"));
+        assert_eq!(item.constraints.maximum.as_deref(), Some("100"));
+        assert_eq!(item.constraints.default_value.as_deref(), Some("5"));
+        assert_eq!(item.description, "Updated value");
+        assert!(item.required);
+        assert_eq!(item.overflow.as_deref(), Some("ERROR_ALLOW_HEX"));
+        assert_eq!(
+            item.metadata.get("SOURCE").map(Vec::as_slice),
+            Some(&["sensor".to_string()][..])
+        );
+        assert!(matches!(
+            item.conversions[0],
+            ConversionDefinition::SegmentedRead { .. }
+        ));
+        assert_eq!(item.generic_conversions.len(), 1);
+        assert_eq!(item.generic_conversions[0].arguments, ["UINT", "8"]);
+        assert!(item.generic_conversions[0].body.contains("packet.read"));
+        assert_eq!(item.generic_conversions[0].location.line, 17);
+    }
+
+    #[test]
+    fn retains_identifier_values_for_fixed_and_appended_items() {
+        let result = parse_packet_file(
+            "identifiers.txt",
+            "TELEMETRY INST ID_TLM BIG_ENDIAN \"Telemetry IDs\"\n\
+             ID_ITEM FIXED 0 8 UINT 7 \"Fixed ID\"\n\
+             APPEND_ID_ITEM APPENDED 8 UINT 9 \"Appended ID\"\n\
+             COMMAND INST ID_CMD BIG_ENDIAN \"Command IDs\"\n\
+             ID_PARAMETER FIXED 0 8 UINT 0 10 5 \"Fixed ID parameter\"\n\
+             APPEND_ID_PARAMETER APPENDED 8 UINT 0 10 6 \"Appended ID parameter\"\n",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.packets[0].items[0].id_value.as_deref(), Some("7"));
+        assert_eq!(result.packets[0].items[1].id_value.as_deref(), Some("9"));
+        assert_eq!(result.packets[1].items[0].id_value.as_deref(), Some("5"));
+        assert_eq!(result.packets[1].items[1].id_value.as_deref(), Some("6"));
+    }
+
+    #[test]
+    fn computes_array_element_counts_from_total_bit_sizes() {
+        let result = parse_packet_file(
+            "arrays.txt",
+            "TELEMETRY INST ARRAYS BIG_ENDIAN \"Arrays\"\n\
+             ARRAY_ITEM FIXED 0 8 UINT 32 \"Fixed array\"\n\
+             APPEND_ARRAY_ITEM APPENDED 16 UINT 32 \"Appended array\"\n\
+             COMMAND INST SET_ARRAY BIG_ENDIAN \"Set array\"\n\
+             APPEND_ARRAY_PARAMETER VALUES 8 UINT 32 \"Parameter array\"\n\
+             ARRAY_PARAMETER DYNAMIC 64 32 UINT -8 \"Dynamic array\"\n",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.packets[0].items[0].array_length, Some(4));
+        assert_eq!(result.packets[0].items[1].array_length, Some(2));
+        assert_eq!(result.packets[0].length_bits, 64);
+        assert_eq!(result.packets[1].items[0].array_length, Some(4));
+        assert_eq!(result.packets[1].items[1].array_length, Some(-1));
+    }
+
+    #[test]
     fn reports_malformed_item_and_unknown_keyword() {
         let result = parse_packet_file(
             "telemetry.txt",
@@ -1612,6 +2145,35 @@ mod tests {
         assert!(result.diagnostics[1]
             .message
             .contains("unknown packet keyword"));
+    }
+
+    #[test]
+    fn reports_invalid_command_only_modifier_at_its_source_line() {
+        let result = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             APPEND_ITEM VALUE 8 UINT \"Value\"\n\
+             REQUIRED\n",
+        );
+        assert_eq!(result.diagnostics.len(), 1);
+        assert_eq!(result.diagnostics[0].location.line, 3);
+        assert!(result.diagnostics[0]
+            .message
+            .contains("REQUIRED only applies to command parameters"));
+    }
+
+    #[test]
+    fn reports_incomplete_processor_declarations_at_their_source_line() {
+        let result = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             PROCESSOR TEMP1\n",
+        );
+        assert_eq!(result.diagnostics.len(), 1);
+        assert_eq!(result.diagnostics[0].location.line, 2);
+        assert!(result.diagnostics[0]
+            .message
+            .contains("PROCESSOR requires a name and class"));
     }
 
     #[test]
@@ -1859,7 +2421,7 @@ mod tests {
             .iter()
             .find(|item| item.name == "ARY")
             .expect("array telemetry item");
-        assert_eq!(array.array_length, Some(80));
+        assert_eq!(array.array_length, Some(10));
         assert_eq!(array.bit_size, 8);
         let temperature = health_status
             .items

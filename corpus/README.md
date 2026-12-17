@@ -23,7 +23,10 @@ validator regression tests.
 The Rust workspace tests include Phase 1 configuration/model acceptance checks
 for both project fixtures, including source locations, target aliases,
 rendered packet partials, array definitions, limits groups, and telemetry
-overrides. Run `cargo test --workspace --all-targets` to execute them. Run
+overrides. They also load target-scoped tool configurations and preserve
+generic Ruby conversion bodies as source-located data; the Rust loader does not
+execute those bodies. Run `cargo test --workspace --all-targets` to execute
+them. Run
 `python scripts/differential-harness.py --help` for the Ruby-versus-Rust
 comparison interface.
 

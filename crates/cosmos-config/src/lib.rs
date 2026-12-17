@@ -37,14 +37,43 @@ pub struct ConfigStatement {
 pub struct ConfigDocument {
     pub statements: Vec<ConfigStatement>,
     pub diagnostics: Vec<Diagnostic>,
+    pub generic_blocks: Vec<RawConfigBlock>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawConfigBlock {
+    pub kind: String,
+    pub arguments: Vec<String>,
+    pub body: String,
+    pub location: SourceLocation,
+    pub end_location: Option<SourceLocation>,
 }
 
 pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
     let path = path.as_ref();
     let mut document = ConfigDocument::default();
+    let mut generic_block: Option<RawConfigBlock> = None;
 
     for (line_index, source_line) in source.lines().enumerate() {
         let line_number = line_index + 1;
+        if let Some(block) = &mut generic_block {
+            let end_keyword = format!("{}_END", block.kind);
+            if source_line.split_whitespace().next() == Some(end_keyword.as_str()) {
+                block.end_location = Some(SourceLocation {
+                    path: path.to_path_buf(),
+                    line: line_number,
+                    column: source_line.len() - source_line.trim_start().len() + 1,
+                });
+                document
+                    .generic_blocks
+                    .push(generic_block.take().expect("active block exists"));
+            } else {
+                block.body.push_str(source_line);
+                block.body.push('\n');
+                continue;
+            }
+        }
+
         let mut line = source_line.to_string();
         let first_word = line.split_whitespace().next();
         if line.contains("<%") && !matches!(first_word, Some("COMMAND" | "TELEMETRY")) {
@@ -145,6 +174,25 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
         }
 
         if let Some(keyword) = tokens.first() {
+            if matches!(
+                keyword.as_str(),
+                "GENERIC_READ_CONVERSION_START" | "GENERIC_WRITE_CONVERSION_START"
+            ) {
+                generic_block = Some(RawConfigBlock {
+                    arguments: tokens[1..].to_vec(),
+                    kind: keyword
+                        .strip_suffix("_START")
+                        .unwrap_or(keyword)
+                        .to_string(),
+                    body: String::new(),
+                    location: SourceLocation {
+                        path: path.to_path_buf(),
+                        line: line_number,
+                        column: line.len() - trimmed.len() + 1,
+                    },
+                    end_location: None,
+                });
+            }
             document.statements.push(ConfigStatement {
                 keyword: keyword.clone(),
                 arguments: tokens[1..].to_vec(),
@@ -155,6 +203,15 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                 },
             });
         }
+    }
+
+    if let Some(block) = generic_block {
+        document.diagnostics.push(Diagnostic {
+            severity: DiagnosticSeverity::Error,
+            message: format!("unterminated {} conversion block", block.kind),
+            location: block.location.clone(),
+        });
+        document.generic_blocks.push(block);
     }
 
     document
@@ -199,8 +256,10 @@ pub struct TargetConfig {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolConfig {
     pub name: String,
+    pub target: Option<String>,
     pub path: PathBuf,
     pub statements: Vec<ConfigStatement>,
+    pub generic_blocks: Vec<RawConfigBlock>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -238,6 +297,8 @@ fn is_known_system_keyword(keyword: &str) -> bool {
     matches!(
         keyword,
         "DECLARE_TARGET"
+            | "DECLARE_GEM_TARGET"
+            | "DECLARE_GEM_MULTI_TARGET"
             | "AUTO_DECLARE_TARGETS"
             | "LISTEN_HOST"
             | "CONNECT_HOST"
@@ -247,14 +308,25 @@ fn is_known_system_keyword(keyword: &str) -> bool {
             | "PATH"
             | "ALLOW_ACCESS"
             | "ENABLE_SOUND"
+            | "ENABLE_DNS"
             | "DISABLE_DNS"
             | "STALENESS_SECONDS"
             | "META_INIT"
             | "ADD_HASH_FILE"
+            | "ADD_MD5_FILE"
+            | "HASHING_ALGORITHM"
             | "CLASSIFICATION"
             | "ALLOW_ROUTER_COMMANDING"
             | "ALLOW_HOST"
             | "ALLOW_ORIGIN"
+            | "TIME_ZONE_UTC"
+            | "TLM_UNIQUE_ID_MODE"
+            | "CMD_UNIQUE_ID_MODE"
+            | "IGNORE_ITEM"
+            | "IGNORE_PARAMETER"
+            | "REQUIRE"
+            | "COMMANDS"
+            | "TELEMETRY"
             | "X_CSRF_TOKEN"
     )
 }
@@ -262,19 +334,28 @@ fn is_known_system_keyword(keyword: &str) -> bool {
 fn validate_system(document: &mut ConfigDocument, diagnostics: &mut Vec<Diagnostic>) {
     for statement in &document.statements {
         let valid = match statement.keyword.as_str() {
-            "DECLARE_TARGET" => arity(statement, 1, Some(2)),
-            "AUTO_DECLARE_TARGETS" => arity(statement, 0, Some(0)),
+            "DECLARE_TARGET" => arity(statement, 1, Some(3)),
+            "DECLARE_GEM_TARGET" => arity(statement, 1, Some(3)),
+            "DECLARE_GEM_MULTI_TARGET" => arity(statement, 2, Some(4)),
+            "AUTO_DECLARE_TARGETS" => arity(statement, 0, Some(0)) || arity(statement, 2, Some(2)),
             "LISTEN_HOST" | "CONNECT_HOST" => arity(statement, 2, Some(2)),
             "PORT" => arity(statement, 2, Some(2)),
             "DEFAULT_PACKET_LOG_WRITER" | "DEFAULT_PACKET_LOG_READER" => arity(statement, 1, None),
             "PATH" => arity(statement, 2, Some(2)),
-            "ALLOW_ACCESS" | "META_INIT" | "ADD_HASH_FILE" | "ALLOW_HOST" | "ALLOW_ORIGIN"
+            "ALLOW_ACCESS" | "META_INIT" | "ADD_HASH_FILE" | "ADD_MD5_FILE"
+            | "HASHING_ALGORITHM" | "ALLOW_HOST" | "ALLOW_ORIGIN" | "STALENESS_SECONDS"
             | "X_CSRF_TOKEN" => arity(statement, 1, Some(1)),
-            "ENABLE_SOUND" | "DISABLE_DNS" | "ALLOW_ROUTER_COMMANDING" => {
-                arity(statement, 0, Some(0))
-            }
-            "STALENESS_SECONDS" => arity(statement, 1, Some(1)),
+            "ENABLE_SOUND"
+            | "ENABLE_DNS"
+            | "DISABLE_DNS"
+            | "ALLOW_ROUTER_COMMANDING"
+            | "TIME_ZONE_UTC"
+            | "TLM_UNIQUE_ID_MODE"
+            | "CMD_UNIQUE_ID_MODE" => arity(statement, 0, Some(0)),
             "CLASSIFICATION" => arity(statement, 2, Some(4)),
+            "IGNORE_ITEM" | "IGNORE_PARAMETER" | "REQUIRE" | "COMMANDS" | "TELEMETRY" => {
+                arity(statement, 1, Some(1))
+            }
             _ => false,
         };
 
@@ -343,6 +424,7 @@ fn is_known_target_keyword(keyword: &str) -> bool {
             | "TELEMETRY"
             | "AUTO_SCREEN_SUBSTITUTE"
             | "CMD_UNIQUE_ID_MODE"
+            | "TLM_UNIQUE_ID_MODE"
     )
 }
 
@@ -358,8 +440,9 @@ fn parse_target(
     for statement in &document.statements {
         let valid = match statement.keyword.as_str() {
             "REQUIRE" | "IGNORE_PARAMETER" | "IGNORE_ITEM" => arity(statement, 1, Some(1)),
-            "COMMANDS" | "TELEMETRY" => arity(statement, 1, None),
+            "COMMANDS" | "TELEMETRY" => arity(statement, 1, Some(1)),
             "AUTO_SCREEN_SUBSTITUTE" | "CMD_UNIQUE_ID_MODE" => arity(statement, 0, Some(0)),
+            "TLM_UNIQUE_ID_MODE" => arity(statement, 0, Some(0)),
             _ => false,
         };
 
@@ -543,10 +626,18 @@ fn is_known_tool_keyword(keyword: &str) -> bool {
             | "OVERFLOW"
             | "OVERLAP"
             | "READ_CONVERSION"
+            | "WRITE_CONVERSION"
             | "POLY_READ_CONVERSION"
             | "POLY_WRITE_CONVERSION"
             | "GENERIC_WRITE_CONVERSION_START"
             | "GENERIC_WRITE_CONVERSION_END"
+            | "GENERIC_READ_CONVERSION_START"
+            | "GENERIC_READ_CONVERSION_END"
+            | "SEG_POLY_READ_CONVERSION"
+            | "SEG_POLY_WRITE_CONVERSION"
+            | "ALLOW_SHORT"
+            | "MINIMUM_VALUE"
+            | "MAXIMUM_VALUE"
             | "META"
             | "PROCESSOR"
             | "REQUIRED"
@@ -571,7 +662,12 @@ fn is_known_tool_keyword(keyword: &str) -> bool {
     )
 }
 
-fn parse_tool(name: &str, path: &Path, document: ConfigDocument) -> (ToolConfig, Vec<Diagnostic>) {
+fn parse_tool(
+    name: &str,
+    target: Option<String>,
+    path: &Path,
+    document: ConfigDocument,
+) -> (ToolConfig, Vec<Diagnostic>) {
     let mut diagnostics = Vec::new();
     for statement in &document.statements {
         if !is_known_tool_keyword(&statement.keyword) {
@@ -579,6 +675,13 @@ fn parse_tool(name: &str, path: &Path, document: ConfigDocument) -> (ToolConfig,
                 format!("unknown tool keyword '{}'", statement.keyword),
                 statement.location.clone(),
             ));
+        } else if let Some((minimum, maximum)) = tool_keyword_arity(&statement.keyword) {
+            if !arity(statement, minimum, maximum) {
+                diagnostics.push(error(
+                    format!("invalid parameters for '{}'", statement.keyword),
+                    statement.location.clone(),
+                ));
+            }
         }
     }
     diagnostics.extend(document.diagnostics);
@@ -586,11 +689,59 @@ fn parse_tool(name: &str, path: &Path, document: ConfigDocument) -> (ToolConfig,
     (
         ToolConfig {
             name: name.to_string(),
+            target,
             path: path.to_path_buf(),
             statements: document.statements,
+            generic_blocks: document.generic_blocks,
         },
         diagnostics,
     )
+}
+
+fn tool_keyword_arity(keyword: &str) -> Option<(usize, Option<usize>)> {
+    let rule = match keyword {
+        "AUTO_INTERFACE_TARGETS"
+        | "DISABLE_DISCONNECT"
+        | "DONT_CONNECT"
+        | "DONT_RECONNECT"
+        | "DONT_LOG"
+        | "LOG_RAW"
+        | "COLLECT_METADATA"
+        | "AUTO_TARGETS"
+        | "NEW_COLUMN"
+        | "AUTO_TARGET_COMPONENTS"
+        | "AUTO_START"
+        | "ALLOW_DEBUG"
+        | "AUTO_CYCLE_LOGS"
+        | "CREATE_DATA_PACKAGE"
+        | "DONT_CAPTURE_IO"
+        | "DISABLE_TEST_SUITE_START"
+        | "DISABLE_TEST_GROUP_START"
+        | "NO_PDF"
+        | "SHOW_ON_STARTUP"
+        | "STOPPED" => (0, Some(0)),
+        "AUTO_TARGET" | "ROUTE" | "LOG" | "RECONNECT_DELAY" | "DELAY" => (1, Some(1)),
+        "CONTINUE_TEST_CASE_AFTER_ERROR"
+        | "ABORT_TESTING_AFTER_ERROR"
+        | "BREAK_LOOP_AFTER_ERROR"
+        | "MANUAL"
+        | "PAUSE_ON_ERROR"
+        | "LOOP_TESTING" => (0, Some(1)),
+        "TARGET" | "SCREEN" | "GROUP" | "LOAD_UTILITY" | "OPERATOR_NAME" | "PACKET_LOG_WRITER"
+        | "TABLEFILE" | "SETTING" | "GLOBAL_SETTING" | "SUBSETTING" | "TITLE" => (1, None),
+        "INTERFACE_TARGET" => (2, Some(2)),
+        "INTERFACE" => (2, None),
+        "GROUP_SCREEN" => (2, Some(2)),
+        "ADD_SHOW_ON_STARTUP" => (2, Some(4)),
+        "TARGET_COMPONENT" => (1, Some(3)),
+        "COMPONENT" => (2, None),
+        "OPTION" => (2, None),
+        "BACKGROUND_TASK" => (1, None),
+        "MULTITOOL_START" => (1, Some(2)),
+        "CMD_SECTION" | "TLM_SECTION" => (2, Some(3)),
+        _ => return None,
+    };
+    Some(rule)
 }
 
 fn discover_config_root(root: &Path) -> Option<PathBuf> {
@@ -720,10 +871,35 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
             },
         ));
     }
-    tool_files.sort();
+    let mut scoped_tool_files: Vec<(Option<String>, PathBuf)> =
+        tool_files.into_iter().map(|path| (None, path)).collect();
+    for (target_name, target) in &targets {
+        let tool_directory = target
+            .path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("tools");
+        let mut target_tool_files = Vec::new();
+        match collect_tool_files(&tool_directory, &mut target_tool_files) {
+            Ok(()) => scoped_tool_files.extend(
+                target_tool_files
+                    .into_iter()
+                    .map(|path| (Some(target_name.clone()), path)),
+            ),
+            Err(exception) => diagnostics.push(error(
+                format!("cannot discover tools for target '{target_name}': {exception}"),
+                SourceLocation {
+                    path: tool_directory,
+                    line: 1,
+                    column: 1,
+                },
+            )),
+        }
+    }
+    scoped_tool_files.sort();
 
     let mut tools = Vec::new();
-    for path in tool_files {
+    for (target, path) in scoped_tool_files {
         let name = path
             .parent()
             .and_then(Path::file_name)
@@ -731,7 +907,7 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
             .unwrap_or("unknown")
             .to_string();
         let document = read_document(&path, &mut diagnostics);
-        let (tool, mut tool_diagnostics) = parse_tool(&name, &path, document);
+        let (tool, mut tool_diagnostics) = parse_tool(&name, target, &path, document);
         diagnostics.append(&mut tool_diagnostics);
         tools.push(tool);
     }
@@ -767,6 +943,54 @@ mod tests {
     fn reports_unterminated_quote() {
         let document = parse_document("system.txt", "TITLE \"unfinished\n");
         assert_eq!(document.diagnostics.len(), 1);
+        assert_eq!(document.diagnostics[0].location.line, 1);
+    }
+
+    #[test]
+    fn preserves_generic_conversion_source_with_locations() {
+        let document = parse_document(
+            "table.txt",
+            "GENERIC_WRITE_CONVERSION_START\n  value = packet.read('X')\nGENERIC_WRITE_CONVERSION_END\n",
+        );
+        assert!(document.diagnostics.is_empty());
+        assert_eq!(document.generic_blocks.len(), 1);
+        assert_eq!(document.generic_blocks[0].kind, "GENERIC_WRITE_CONVERSION");
+        assert_eq!(
+            document.generic_blocks[0].body,
+            "  value = packet.read('X')\n"
+        );
+        assert_eq!(document.generic_blocks[0].location.line, 1);
+        assert_eq!(
+            document.generic_blocks[0]
+                .end_location
+                .as_ref()
+                .map(|location| location.line),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn reports_invalid_tool_arity_at_the_keyword_location() {
+        let document = parse_document("server.txt", "INTERFACE_TARGET INST\n");
+        let (_, diagnostics) =
+            parse_tool("cmd_tlm_server", None, Path::new("server.txt"), document);
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0]
+            .message
+            .contains("invalid parameters for 'INTERFACE_TARGET'"));
+        assert_eq!(diagnostics[0].location.line, 1);
+    }
+
+    #[test]
+    fn reports_unterminated_generic_conversion_block() {
+        let document = parse_document(
+            "table.txt",
+            "GENERIC_READ_CONVERSION_START\nvalue = packet.read('X')\n",
+        );
+        assert_eq!(document.diagnostics.len(), 1);
+        assert!(document.diagnostics[0]
+            .message
+            .contains("unterminated GENERIC_READ_CONVERSION"));
         assert_eq!(document.diagnostics[0].location.line, 1);
     }
 
@@ -819,6 +1043,18 @@ mod tests {
                     })
             }));
             if project == "demo" {
+                let target_scoped_tool = project_config
+                    .tools
+                    .iter()
+                    .find(|tool| {
+                        tool.target.as_deref() == Some("INST")
+                            && tool.path.ends_with("McConfigTable_def.txt")
+                    })
+                    .expect("target-local table manager configuration should load");
+                assert_eq!(target_scoped_tool.generic_blocks.len(), 1);
+                assert!(target_scoped_tool.generic_blocks[0]
+                    .body
+                    .contains("packet.get_item"));
                 let mut target_names: Vec<_> = project_config.targets.keys().cloned().collect();
                 target_names.sort();
                 assert_eq!(
