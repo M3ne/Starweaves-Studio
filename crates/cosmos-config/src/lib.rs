@@ -74,9 +74,25 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
             }
         }
 
+        if source_line.trim_start().starts_with('#') {
+            continue;
+        }
+
         let mut line = source_line.to_string();
         let first_word = line.split_whitespace().next();
         if line.contains("<%") && !matches!(first_word, Some("COMMAND" | "TELEMETRY")) {
+            document.diagnostics.push(error(
+                if line.contains("<%=") {
+                    "unsupported ERB expression"
+                } else {
+                    "unsupported ERB control expression"
+                },
+                SourceLocation {
+                    path: path.to_path_buf(),
+                    line: line_number,
+                    column: line.len() - line.trim_start().len() + 1,
+                },
+            ));
             continue;
         }
         if line.contains("<%") {
@@ -291,6 +307,89 @@ fn read_document(path: &Path, diagnostics: &mut Vec<Diagnostic>) -> ConfigDocume
             ConfigDocument::default()
         }
     }
+}
+
+fn parse_render_include(line: &str) -> Option<String> {
+    let expression = line
+        .trim()
+        .strip_prefix("<%=")?
+        .strip_suffix("%>")?
+        .trim()
+        .strip_prefix("render")?
+        .trim_start();
+    let quote = expression.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let include = expression[1..].split_once(quote)?.0;
+    let suffix = &expression[include.len() + 2..];
+    suffix.trim().is_empty().then(|| include.to_string())
+}
+
+fn read_tool_document(path: &Path) -> ConfigDocument {
+    fn read(path: &Path, stack: &mut Vec<PathBuf>) -> ConfigDocument {
+        let source = match fs::read_to_string(path) {
+            Ok(source) => source,
+            Err(exception) => {
+                return ConfigDocument {
+                    diagnostics: vec![error(
+                        format!("cannot read configuration file: {exception}"),
+                        SourceLocation {
+                            path: path.to_path_buf(),
+                            line: 1,
+                            column: 1,
+                        },
+                    )],
+                    ..ConfigDocument::default()
+                };
+            }
+        };
+
+        stack.push(path.to_path_buf());
+        let mut includes = Vec::new();
+        let mut lines: Vec<String> = source.lines().map(str::to_string).collect();
+        for (index, line) in lines.iter_mut().enumerate() {
+            if let Some(include) = parse_render_include(line) {
+                includes.push((index + 1, include));
+                line.clear();
+            }
+        }
+
+        let mut document = parse_document(path, &lines.join("\n"));
+        for (line_number, include) in includes {
+            let include_path = path
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .join(include);
+            if stack.contains(&include_path) {
+                document.diagnostics.push(error(
+                    "recursive tool partial include",
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: line_number,
+                        column: 1,
+                    },
+                ));
+                continue;
+            }
+
+            let partial = read(&include_path, stack);
+            let insertion_index = document
+                .statements
+                .iter()
+                .position(|statement| statement.location.line > line_number)
+                .unwrap_or(document.statements.len());
+            document
+                .statements
+                .splice(insertion_index..insertion_index, partial.statements);
+            document.diagnostics.extend(partial.diagnostics);
+            document.generic_blocks.extend(partial.generic_blocks);
+        }
+        stack.pop();
+        document
+    }
+
+    read(path, &mut Vec::new())
 }
 
 fn is_known_system_keyword(keyword: &str) -> bool {
@@ -999,6 +1098,10 @@ fn collect_tool_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Re
             collect_tool_files(&path, files)?;
         } else if path.extension().and_then(|extension| extension.to_str()) == Some("txt")
             && path.file_name().and_then(|name| name.to_str()) != Some("README.txt")
+            && !path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with('_'))
         {
             files.push(path);
         }
@@ -1135,7 +1238,7 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
             .and_then(|name| name.to_str())
             .unwrap_or("unknown")
             .to_string();
-        let document = read_document(&path, &mut diagnostics);
+        let document = read_tool_document(&path);
         let (tool, mut tool_diagnostics) = parse_tool(&name, target, &path, document);
         diagnostics.append(&mut tool_diagnostics);
         tools.push(tool);
@@ -1173,6 +1276,19 @@ mod tests {
         let document = parse_document("system.txt", "TITLE \"unfinished\n");
         assert_eq!(document.diagnostics.len(), 1);
         assert_eq!(document.diagnostics[0].location.line, 1);
+    }
+
+    #[test]
+    fn reports_unsupported_erb_without_rejecting_comments() {
+        let document = parse_document(
+            "tool.txt",
+            "#<% ignored comment %>\nITEM <%= dynamic_value %>\n",
+        );
+        assert_eq!(document.diagnostics.len(), 1);
+        assert!(document.diagnostics[0]
+            .message
+            .contains("unsupported ERB expression"));
+        assert_eq!(document.diagnostics[0].location.line, 2);
     }
 
     #[test]
@@ -1307,6 +1423,25 @@ mod tests {
                     project_config.targets["INST"].path,
                     project_config.targets["INST2"].path
                 );
+                let extractor = project_config
+                    .tools
+                    .iter()
+                    .find(|tool| tool.target.is_none() && tool.path.ends_with("tlm_extractor.txt"))
+                    .expect("telemetry extractor configuration should load");
+                let included_item = extractor
+                    .statements
+                    .iter()
+                    .find(|statement| {
+                        statement.keyword == "ITEM"
+                            && statement.arguments == ["INST", "ADCS", "TIMESECONDS"]
+                    })
+                    .expect("rendered time item should be included");
+                assert!(included_item.location.path.ends_with("_adcs_time.txt"));
+                assert_eq!(included_item.location.line, 1);
+                assert!(!project_config
+                    .tools
+                    .iter()
+                    .any(|tool| tool.path.ends_with("_adcs_time.txt")));
             } else {
                 assert_eq!(
                     project_config

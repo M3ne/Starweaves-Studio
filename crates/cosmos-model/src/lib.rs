@@ -2694,6 +2694,10 @@ mod tests {
 
         let demo = load_project_model(fixture.join("demo"));
         let demo_project = demo.project.expect("demo project should load");
+        let api_golden_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/golden/server_api_responses.jsonl");
+        let api_golden =
+            fs::read_to_string(api_golden_path).expect("Ruby server API golden should load");
         let inst = demo_project.targets.get("INST").expect("INST target");
         let inst2 = demo_project
             .targets
@@ -2737,6 +2741,14 @@ mod tests {
                 .into_iter()
                 .collect()
         );
+        for packet in &inst.packets {
+            let ruby_record = format!("[\"{}\",\"{}\"]", packet.name, packet.description);
+            assert!(
+                api_golden.contains(&ruby_record),
+                "{} packet description differs from Ruby API baseline",
+                packet.name
+            );
+        }
         assert!(
             inst.packets
                 .iter()
@@ -2780,6 +2792,18 @@ mod tests {
             .iter()
             .find(|packet| packet.name == "HEALTH_STATUS")
             .expect("health status packet");
+        for item in health_status
+            .items
+            .iter()
+            .filter(|item| item.states.is_empty())
+        {
+            let ruby_record = format!("[\"{}\",null,\"{}\"]", item.name, item.description);
+            assert!(
+                api_golden.contains(&ruby_record),
+                "HEALTH_STATUS item {} description differs from Ruby API baseline",
+                item.name
+            );
+        }
         let array = health_status
             .items
             .iter()
@@ -2792,10 +2816,35 @@ mod tests {
             .iter()
             .find(|item| item.name == "TEMP1")
             .expect("temperature telemetry item");
+        assert!(api_golden.contains("[\"TEMP1\",null,\"Temperature #1\"]"));
         assert_eq!(temperature.limits.len(), 2);
         assert_eq!(temperature.units.as_ref().unwrap().abbreviation, "C");
         assert_eq!(temperature.format_string.as_deref(), Some("%0.3f"));
         assert_eq!(temperature.conversions.len(), 2);
+        let collect = inst
+            .packets
+            .iter()
+            .find(|packet| packet.name == "COLLECT")
+            .expect("collect command");
+        let collect_type = collect
+            .items
+            .iter()
+            .find(|item| item.name == "TYPE")
+            .expect("collect type parameter");
+        assert!(api_golden.contains(
+            "[\"TYPE\",0,{\"NORMAL\":0,\"SPECIAL\":1},\"Collect type\",null,null,true,\"UINT\"]"
+        ));
+        assert_eq!(collect_type.constraints.default_value.as_deref(), Some("0"));
+        assert_eq!(
+            collect_type
+                .states
+                .iter()
+                .map(|state| (state.name.as_str(), state.value.as_str()))
+                .collect::<Vec<_>>(),
+            [("NORMAL", "0"), ("SPECIAL", "1")]
+        );
+        assert!(collect_type.required);
+        assert!(matches!(collect_type.data_type, DataType::Uint));
         let ascii_command = inst
             .packets
             .iter()

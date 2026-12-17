@@ -24,10 +24,13 @@ The Rust workspace tests include Phase 1 configuration/model acceptance checks
 for both project fixtures, including source locations, target aliases,
 rendered packet partials, array and identifier items, legacy macro expansion,
 limits groups, and telemetry overrides. Unsupported ERB control expressions
-produce source-located diagnostics. The tests also load target-scoped tool
+produce source-located diagnostics, while supported tool partial includes are
+expanded with locations pointing back to the included file. Packet templates
+support target-name/local interpolation, partial renders, and numeric loops;
+arbitrary Ruby ERB is not evaluated. The tests also load target-scoped tool
 configurations and preserve generic Ruby conversion bodies as source-located
 data; the Rust loader does not execute those bodies. Configuration target sets
-are checked against the Ruby-generated project-load records. Run
+and selected packet/item metadata are checked against Ruby-generated records. Run
 `cargo test --workspace --all-targets` to execute them. Run
 `python scripts/differential-harness.py --help` for the Ruby-versus-Rust
 comparison interface. Each command must be a shell template containing
