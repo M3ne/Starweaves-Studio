@@ -1,9 +1,138 @@
 use cosmos_model::{
-    load_project_model, resolve_numeric_constraint, ByteOrder, DataType, ItemDefinition, ItemKind,
-    NumericConstraint, PacketKind,
+    load_project_model, parse_packet_file, resolve_numeric_constraint, ByteOrder,
+    ConversionDefinition, DataType, ItemDefinition, ItemKind, NumericConstraint, PacketKind,
 };
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, path::Path};
+
+fn named_conversion(name: &str, arguments: &[String]) -> Value {
+    let class = if let Some(filename) = name.strip_suffix(".rb") {
+        filename
+            .rsplit(['/', '\\'])
+            .next()
+            .expect("conversion filename")
+            .split('_')
+            .map(|part| {
+                let mut chars = part.chars();
+                chars
+                    .next()
+                    .map(|first| first.to_ascii_uppercase().to_string() + chars.as_str())
+                    .unwrap_or_default()
+            })
+            .collect::<String>()
+    } else {
+        name.to_string()
+    };
+    json!({"kind": "named", "class": class, "arguments": arguments})
+}
+
+fn apply_conversion(slot: &mut Value, conversion: &ConversionDefinition) {
+    match conversion {
+        ConversionDefinition::PolynomialRead { coefficients, .. }
+        | ConversionDefinition::PolynomialWrite { coefficients, .. } => {
+            *slot = json!({"kind": "polynomial", "coefficients": coefficients});
+        }
+        ConversionDefinition::NamedRead {
+            name, arguments, ..
+        }
+        | ConversionDefinition::NamedWrite {
+            name, arguments, ..
+        } => *slot = named_conversion(name, arguments),
+        ConversionDefinition::SegmentedRead { arguments, .. }
+        | ConversionDefinition::SegmentedWrite { arguments, .. } => {
+            if slot["kind"] != "segmented" {
+                *slot = json!({"kind": "segmented", "segments": []});
+            }
+            let segments = slot["segments"].as_array_mut().expect("segments");
+            let lower_bound = arguments[0].parse::<f64>().expect("segment lower bound");
+            segments.push(json!({"lower_bound": lower_bound, "coefficients": &arguments[1..]}));
+            segments.sort_by(|a, b| {
+                b["lower_bound"]
+                    .as_f64()
+                    .expect("lower bound")
+                    .total_cmp(&a["lower_bound"].as_f64().expect("lower bound"))
+            });
+        }
+    }
+}
+
+fn ruby_generic_body(source: &str) -> String {
+    let mut result = String::new();
+    for source_line in source.lines() {
+        let source_line = source_line.trim();
+        if !source_line.is_empty() && !source_line.starts_with('#') {
+            result.push_str(source_line);
+            result.push('\n');
+        }
+    }
+    result
+}
+
+fn conversion_snapshot(item: &ItemDefinition) -> Value {
+    let mut read = Value::Null;
+    let mut write = Value::Null;
+    if item.source_statements.is_empty() {
+        for conversion in &item.conversions {
+            match conversion {
+                ConversionDefinition::PolynomialRead { .. }
+                | ConversionDefinition::NamedRead { .. }
+                | ConversionDefinition::SegmentedRead { .. } => {
+                    apply_conversion(&mut read, conversion)
+                }
+                _ => apply_conversion(&mut write, conversion),
+            }
+        }
+    } else {
+        for statement in &item.source_statements {
+            let slot = match statement.keyword.as_str() {
+                "READ_CONVERSION"
+                | "POLY_READ_CONVERSION"
+                | "SEG_POLY_READ_CONVERSION"
+                | "GENERIC_READ_CONVERSION_START" => &mut read,
+                "WRITE_CONVERSION"
+                | "POLY_WRITE_CONVERSION"
+                | "SEG_POLY_WRITE_CONVERSION"
+                | "GENERIC_WRITE_CONVERSION_START" => &mut write,
+                _ => continue,
+            };
+            if statement.keyword.starts_with("GENERIC_") {
+                let block = item
+                    .generic_conversions
+                    .iter()
+                    .find(|block| block.location == statement.location)
+                    .expect("generic conversion block");
+                let converted_type = block.arguments.first().map(|value| value.to_uppercase());
+                let converted_bit_size = block
+                    .arguments
+                    .get(1)
+                    .map(|value| value.parse::<usize>().expect("converted bit size"));
+                *slot = json!({
+                    "kind": "generic",
+                    "body": ruby_generic_body(&block.body),
+                    "converted_type": converted_type,
+                    "converted_bit_size": converted_bit_size,
+                });
+            } else {
+                let conversion = item
+                    .conversions
+                    .iter()
+                    .find(|conversion| match conversion {
+                        ConversionDefinition::PolynomialRead { location, .. }
+                        | ConversionDefinition::PolynomialWrite { location, .. }
+                        | ConversionDefinition::NamedRead { location, .. }
+                        | ConversionDefinition::NamedWrite { location, .. }
+                        | ConversionDefinition::SegmentedRead { location, .. }
+                        | ConversionDefinition::SegmentedWrite { location, .. } => {
+                            *location == statement.location
+                        }
+                    })
+                    .expect("conversion definition");
+                apply_conversion(slot, conversion);
+            }
+        }
+    }
+    json!({"read": read, "write": write})
+}
 
 fn default_value(item: &ItemDefinition) -> Value {
     let Some(value) = item.constraints.default_value.as_deref() else {
@@ -149,6 +278,7 @@ fn packet_models_match_ruby_snapshot_fields() {
                     "units",
                     "units_full",
                     "format_string",
+                    "conversions",
                 ] {
                     assert!(
                         item.get(field).is_some(),
@@ -182,6 +312,13 @@ fn packet_models_match_ruby_snapshot_fields() {
                     DataType::Block => "BLOCK",
                     DataType::Derived => "DERIVED",
                 };
+                let conversions = conversion_snapshot(item);
+                if reference["conversions"] != conversions {
+                    differences.push(format!(
+                        "{fixture} {key:?} {} conversions: Ruby {} Rust {conversions}",
+                        item.name, reference["conversions"]
+                    ));
+                }
                 for (field, value) in [
                     ("description", json!(item.description)),
                     ("bit_offset", json!(item.bit_offset)),
@@ -306,4 +443,40 @@ fn packet_models_match_ruby_snapshot_fields() {
 
     differences.sort();
     assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn conversion_cases_match_ruby_snapshot() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let source = fs::read_to_string(root.join("phase0/conversions.txt")).unwrap();
+    let parsed = parse_packet_file("conversions.txt", &source);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let items = &parsed.packets[0].items;
+    for fixture in ["demo", "install"] {
+        let golden: Value = serde_json::from_str(
+            &fs::read_to_string(
+                root.join("corpus/golden")
+                    .join(format!("packet_model_{fixture}.jsonl")),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let cases = golden["conversion_cases"]
+            .as_array()
+            .expect("conversion cases");
+        assert_eq!(cases.len(), 5);
+        assert_eq!(cases.len(), items.len());
+        for expected in cases {
+            let name = expected["name"].as_str().expect("case name");
+            let item = items
+                .iter()
+                .find(|item| item.name == name)
+                .expect("case item");
+            assert_eq!(
+                conversion_snapshot(item),
+                expected["conversions"],
+                "{fixture} {name}"
+            );
+        }
+    }
 }

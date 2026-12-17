@@ -33,7 +33,11 @@ data; the Rust loader does not execute those bodies. Configuration target sets
 and selected packet/item metadata are checked against Ruby-generated records.
 The packet-model snapshots cover both fixtures, comparing packet membership,
 descriptions, byte order, lengths, and item layout, identifiers, required flags,
-defaults, numeric and symbolic bounds, states, units, and formats. Symbolic
+defaults, numeric and symbolic bounds, states, units, formats, and effective
+read/write conversions. Separate Ruby-backed conversion cases cover segmented
+and generic conversions and replacement order; named conversion arguments
+come from Ruby's `to_config` output. Conversion execution is not tested.
+Symbolic
 bounds such as `MIN` and `MAX` are resolved for comparison while their original
 text remains in the model.
 These snapshot fields currently match for both fixtures, including generated

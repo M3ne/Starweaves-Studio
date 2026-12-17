@@ -66,7 +66,16 @@ python -m unittest discover -s scripts -p "test_*.py"
 The packet snapshot test compares both fixtures against Ruby-generated packet
 membership, descriptions, byte order, lengths, item layout, states, units,
 formats, identifier values, required flags, defaults and numeric and symbolic
-bounds. Numeric constraint resolution supports Ruby's named integer and float
+bounds, plus effective read/write conversions. Conversion comparisons cover
+polynomial coefficients and named conversion classes and arguments in both
+fixtures. Separate Ruby-backed cases cover segmented polynomials, generic
+conversion bodies and metadata, and replacement ordering. The comparison
+projects retained declarations into effective conversions; generic bodies are
+normalized as the pinned Ruby parser reads them while the model retains the
+original source. Named arguments are compared with Ruby's `to_config` output,
+not arbitrary custom constructor state. Conversion execution is not tested.
+
+Numeric constraint resolution supports Ruby's named integer and float
 constants and `MIN`/`MAX` for supported item widths. Integer comparisons are
 exact within the model's `i128` range; unsupported widths produce diagnostics.
 The corpus README and Phase 0
@@ -75,8 +84,9 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Compare conversions, limits, processors and other model
-   fields with independently generated baselines.
+1. Compare limits, processors and other model fields with independently
+   generated baselines. Extend conversion coverage to custom classes and
+   generic conversion overrides.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
 3. Validate generated and overridden objects beyond the two fixtures,

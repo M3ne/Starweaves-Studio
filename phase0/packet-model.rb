@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 
 require "json"
+require "shellwords"
 
 fixture = ARGV.fetch(0)
 raise "Unknown fixture: #{fixture}" unless %w[demo install].include?(fixture)
@@ -23,6 +24,40 @@ def snapshot_default(value)
   else
     value
   end
+end
+
+def snapshot_conversion(conversion, direction)
+  return nil unless conversion
+
+  case conversion
+  when Cosmos::PolynomialConversion
+    { "kind" => "polynomial", "coefficients" => conversion.coeffs }
+  when Cosmos::SegmentedPolynomialConversion
+    segments = conversion.instance_variable_get(:@segments)
+    { "kind" => "segmented", "segments" => segments.map { |s|
+      { "lower_bound" => s.lower_bound, "coefficients" => s.coeffs }
+    } }
+  when Cosmos::GenericConversion
+    { "kind" => "generic", "body" => conversion.code_to_eval,
+      "converted_type" => conversion.converted_type && conversion.converted_type.to_s,
+      "converted_bit_size" => conversion.converted_bit_size }
+  else
+    config = Shellwords.split(conversion.to_config(direction))
+    raise "Unexpected conversion config: #{config.inspect}" unless config[0] == "#{direction}_CONVERSION" && config[1]
+    { "kind" => "named", "class" => conversion.class.name.split("::").last,
+      "arguments" => config[2..-1] }
+  end
+end
+
+def snapshot_conversions(item)
+  { "read" => snapshot_conversion(item.read_conversion, "READ"),
+    "write" => snapshot_conversion(item.write_conversion, "WRITE") }
+end
+
+cases = Cosmos::PacketConfig.new
+cases.process_file(File.join(__dir__, "conversions.txt"), "INST")
+conversion_cases = cases.telemetry.fetch("INST").fetch("CONVERSIONS").sorted_items.reject { |item| item.bit_size == 0 }.map do |item|
+  { "name" => item.name, "conversions" => snapshot_conversions(item) }
 end
 
 packets = []
@@ -52,7 +87,8 @@ packets = []
             "states" => item.states,
             "units" => item.units,
             "units_full" => item.units_full,
-            "format_string" => item.format_string
+            "format_string" => item.format_string,
+            "conversions" => snapshot_conversions(item)
           }
         end
       }
@@ -60,4 +96,4 @@ packets = []
   end
 end
 
-puts JSON.generate("fixture" => fixture, "packets" => packets)
+puts JSON.generate("fixture" => fixture, "packets" => packets, "conversion_cases" => conversion_cases)

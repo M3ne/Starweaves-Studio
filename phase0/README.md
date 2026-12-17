@@ -26,6 +26,10 @@ The script:
 The script also generates `packet_model_demo.jsonl` and
 `packet_model_install.jsonl` from the pinned Ruby models. The Rust acceptance
 test compares the fields recorded in those snapshots.
+The snapshots include effective conversion metadata and the separate
+`phase0/conversions.txt` cases for segmented, generic and replacement behavior.
+Generic source is compared after Ruby parser normalization; Rust retains the
+unmodified source. Named conversion arguments use Ruby's `to_config` output.
 
 The generated packet log uses hostname `phase0` and fixed packet timestamps,
 so the binary fixture and SHA-256 can be reproduced.
