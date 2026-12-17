@@ -1055,6 +1055,7 @@ fn parse_item_metadata(
                     continue;
                 }
                 let thresholds = &statement.arguments[3..];
+                let enabled = statement.arguments[2].to_ascii_uppercase();
                 if !matches!(thresholds.len(), 4 | 6)
                     || thresholds.iter().any(|threshold| {
                         threshold
@@ -1062,7 +1063,7 @@ fn parse_item_metadata(
                             .map_or(true, |value| !value.is_finite())
                     })
                     || statement.arguments[1].parse::<usize>().is_err()
-                    || !matches!(statement.arguments[2].as_str(), "ENABLED" | "DISABLED")
+                    || !matches!(enabled.as_str(), "ENABLED" | "DISABLED")
                 {
                     diagnostics.push(invalid(
                         "LIMITS has invalid persistence, enable state, or thresholds".to_string(),
@@ -1070,9 +1071,9 @@ fn parse_item_metadata(
                     continue;
                 }
                 item.limits.push(LimitSetDefinition {
-                    name: statement.arguments[0].clone(),
+                    name: statement.arguments[0].to_ascii_uppercase(),
                     persistence: statement.arguments[1].clone(),
-                    enabled: statement.arguments[2].clone(),
+                    enabled,
                     thresholds: thresholds.to_vec(),
                     location: statement.location.clone(),
                 });
@@ -1557,6 +1558,21 @@ fn is_packet_modifier(keyword: &str) -> bool {
         keyword,
         "ALLOW_SHORT" | "HAZARDOUS" | "PROCESSOR" | "DISABLE_MESSAGES" | "HIDDEN" | "DISABLED"
     )
+}
+
+fn set_processor(packet: &mut PacketDefinition, statement: &cosmos_config::ConfigStatement) {
+    let name = statement.arguments[0].to_ascii_uppercase();
+    let processor = ProcessorDefinition {
+        name: name.clone(),
+        class_name: statement.arguments[1].clone(),
+        arguments: statement.arguments.iter().skip(2).cloned().collect(),
+        location: statement.location.clone(),
+    };
+    if let Some(existing) = packet.processors.iter_mut().find(|item| item.name == name) {
+        *existing = processor;
+    } else {
+        packet.processors.push(processor);
+    }
 }
 
 pub fn parse_packet_file(path: impl AsRef<Path>, source: &str) -> PacketParseResult {
@@ -2241,24 +2257,7 @@ fn parse_packet_document(
                     ));
                     continue;
                 }
-                let name = statement.arguments[0].clone();
-                if packet
-                    .processors
-                    .iter()
-                    .any(|processor| processor.name == name)
-                {
-                    result.diagnostics.push(diagnostic(
-                        format!("duplicate processor '{name}' in packet '{}'", packet.name),
-                        statement.location,
-                    ));
-                    continue;
-                }
-                packet.processors.push(ProcessorDefinition {
-                    name,
-                    class_name: statement.arguments[1].clone(),
-                    arguments: statement.arguments.iter().skip(2).cloned().collect(),
-                    location: statement.location,
-                });
+                set_processor(packet, &statement);
             }
             "ALLOW_SHORT" | "HAZARDOUS" | "DISABLED" | "DISABLE_MESSAGES" | "HIDDEN" | "META" => {}
             "ITEM" | "PARAMETER" | "ID_ITEM" | "ID_PARAMETER" | "ARRAY_ITEM"
@@ -2546,30 +2545,7 @@ fn apply_packet_overrides(
                 packet.source_statements.push(override_entry.statement);
             }
             "PROCESSOR" if override_entry.statement.arguments.len() >= 2 => {
-                let name = override_entry.statement.arguments[0].clone();
-                if packet
-                    .processors
-                    .iter()
-                    .any(|processor| processor.name == name)
-                {
-                    diagnostics.push(diagnostic(
-                        format!("duplicate processor '{name}' in packet '{}'", packet.name),
-                        override_entry.statement.location,
-                    ));
-                    continue;
-                }
-                packet.processors.push(ProcessorDefinition {
-                    name,
-                    class_name: override_entry.statement.arguments[1].clone(),
-                    arguments: override_entry
-                        .statement
-                        .arguments
-                        .iter()
-                        .skip(2)
-                        .cloned()
-                        .collect(),
-                    location: override_entry.statement.location.clone(),
-                });
+                set_processor(packet, &override_entry.statement);
                 packet.source_statements.push(override_entry.statement);
             }
             "META" if override_entry.item.is_none() => {
@@ -2881,6 +2857,38 @@ mod tests {
         assert!(result.diagnostics[0]
             .message
             .contains("PROCESSOR requires a name and class"));
+    }
+
+    #[test]
+    fn processor_override_replaces_case_insensitive_name() {
+        let mut base = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             APPEND_ITEM TEMP 8 UINT \"Temperature\"\n\
+             PROCESSOR tempstat statistics_processor.rb TEMP 5\n",
+        );
+        let overrides = parse_packet_file(
+            "override.txt",
+            "SELECT_TELEMETRY INST STATUS\n\
+             PROCESSOR TEMPSTAT statistics_processor.rb TEMP 10 RAW\n",
+        );
+        assert!(
+            overrides.diagnostics.is_empty(),
+            "{:?}",
+            overrides.diagnostics
+        );
+        apply_packet_overrides(
+            &mut base.packets,
+            overrides.overrides,
+            &mut base.diagnostics,
+        );
+        assert!(base.diagnostics.is_empty(), "{:?}", base.diagnostics);
+        let processors = &base.packets[0].processors;
+        assert_eq!(processors.len(), 1);
+        assert_eq!(processors[0].name, "TEMPSTAT");
+        assert_eq!(processors[0].arguments, ["TEMP", "10", "RAW"]);
+        assert_eq!(processors[0].location.path, Path::new("override.txt"));
+        assert_eq!(processors[0].location.line, 2);
     }
 
     #[test]

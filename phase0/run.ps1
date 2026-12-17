@@ -27,7 +27,7 @@ try {
             throw "Could not generate packet model for $fixture"
         }
         $json = $snapshot | ConvertFrom-Json
-        if ($json.fixture -ne $fixture -or -not $json.packets -or -not $json.conversion_cases) {
+        if ($json.fixture -ne $fixture -or -not $json.packets -or -not $json.conversion_cases -or -not $json.limits_processor_cases) {
             throw "Invalid packet model for $fixture"
         }
         $path = Join-Path $goldenOutput "packet_model_$fixture.jsonl"

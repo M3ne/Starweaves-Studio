@@ -54,11 +54,38 @@ def snapshot_conversions(item)
     "write" => snapshot_conversion(item.write_conversion, "WRITE") }
 end
 
+def snapshot_limits(item)
+  limits = item.limits
+  return nil unless limits && limits.values
+
+  { "sets" => limits.values, "enabled" => limits.enabled,
+    "persistence" => limits.persistence_setting }
+end
+
+def snapshot_processors(packet)
+  packet.processors.values.map do |processor|
+    config = Shellwords.split(processor.to_config)
+    raise "Unexpected processor config: #{config.inspect}" unless config[0] == "PROCESSOR" && config[1] && config[2]
+    { "name" => processor.name, "class" => processor.class.name.split("::").last,
+      "arguments" => config[3..-1] }
+  end.sort_by { |processor| processor["name"] }
+end
+
 cases = Cosmos::PacketConfig.new
 cases.process_file(File.join(__dir__, "conversions.txt"), "INST")
 conversion_cases = cases.telemetry.fetch("INST").fetch("CONVERSIONS").sorted_items.reject { |item| item.bit_size == 0 }.map do |item|
   { "name" => item.name, "conversions" => snapshot_conversions(item) }
 end
+
+limit_cases = Cosmos::PacketConfig.new
+limit_cases.process_file(File.join(__dir__, "limits-processors.txt"), "INST")
+limit_packet = limit_cases.telemetry.fetch("INST").fetch("LIMITS_PROCESSORS")
+limits_processor_cases = {
+  "items" => limit_packet.sorted_items.reject { |item| item.bit_size == 0 }.map { |item|
+    { "name" => item.name, "limits" => snapshot_limits(item) }
+  },
+  "processors" => snapshot_processors(limit_packet)
+}
 
 packets = []
 { "COMMAND" => Cosmos::System.commands, "TELEMETRY" => Cosmos::System.telemetry }.each do |kind, collection|
@@ -71,6 +98,7 @@ packets = []
         "description" => packet.description,
         "byte_order" => packet.default_endianness.to_s,
         "length_bits" => packet.defined_length_bits,
+        "processors" => snapshot_processors(packet),
         "items" => packet.sorted_items.map do |item|
           {
             "name" => item.name,
@@ -88,7 +116,8 @@ packets = []
             "units" => item.units,
             "units_full" => item.units_full,
             "format_string" => item.format_string,
-            "conversions" => snapshot_conversions(item)
+            "conversions" => snapshot_conversions(item),
+            "limits" => snapshot_limits(item)
           }
         end
       }
@@ -96,4 +125,5 @@ packets = []
   end
 end
 
-puts JSON.generate("fixture" => fixture, "packets" => packets, "conversion_cases" => conversion_cases)
+puts JSON.generate("fixture" => fixture, "packets" => packets, "conversion_cases" => conversion_cases,
+                   "limits_processor_cases" => limits_processor_cases)

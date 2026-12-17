@@ -1,12 +1,13 @@
 use cosmos_model::{
     load_project_model, parse_packet_file, resolve_numeric_constraint, ByteOrder,
     ConversionDefinition, DataType, ItemDefinition, ItemKind, NumericConstraint, PacketKind,
+    ProcessorDefinition,
 };
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, path::Path};
 
-fn named_conversion(name: &str, arguments: &[String]) -> Value {
-    let class = if let Some(filename) = name.strip_suffix(".rb") {
+fn class_name(name: &str) -> String {
+    if let Some(filename) = name.strip_suffix(".rb") {
         filename
             .rsplit(['/', '\\'])
             .next()
@@ -22,8 +23,63 @@ fn named_conversion(name: &str, arguments: &[String]) -> Value {
             .collect::<String>()
     } else {
         name.to_string()
+    }
+}
+
+fn named_conversion(name: &str, arguments: &[String]) -> Value {
+    json!({"kind": "named", "class": class_name(name), "arguments": arguments})
+}
+
+fn limits_snapshot(item: &ItemDefinition) -> Value {
+    let Some(last) = item.limits.last() else {
+        return Value::Null;
     };
-    json!({"kind": "named", "class": class, "arguments": arguments})
+    let mut sets = BTreeMap::new();
+    for limits in &item.limits {
+        let thresholds: Vec<f64> = limits
+            .thresholds
+            .iter()
+            .map(|value| value.parse::<f64>().expect("limit threshold"))
+            .collect();
+        sets.insert(limits.name.clone(), thresholds);
+    }
+    let enabled = match last.enabled.as_str() {
+        "ENABLED" => true,
+        "DISABLED" => false,
+        value => panic!("invalid limits state: {value}"),
+    };
+    json!({
+        "sets": sets,
+        "enabled": enabled,
+        "persistence": last.persistence.parse::<i64>().expect("limits persistence"),
+    })
+}
+
+fn processors_snapshot(processors: &[ProcessorDefinition]) -> Value {
+    let mut result = BTreeMap::new();
+    for processor in processors {
+        let class = class_name(&processor.class_name);
+        let mut arguments = processor.arguments.clone();
+        if matches!(class.as_str(), "StatisticsProcessor" | "WatermarkProcessor") {
+            arguments[0] = arguments[0].to_ascii_uppercase();
+            let required = if class == "StatisticsProcessor" { 2 } else { 1 };
+            if class == "StatisticsProcessor" {
+                arguments[1] = arguments[1]
+                    .parse::<i64>()
+                    .expect("statistics sample count")
+                    .to_string();
+            }
+            if arguments.len() == required {
+                arguments.push("CONVERTED".to_string());
+            } else {
+                arguments[required] = arguments[required].to_ascii_uppercase();
+            }
+        }
+        let name = processor.name.clone();
+        let value = json!({"name": name, "class": class, "arguments": arguments});
+        assert!(result.insert(name, value).is_none(), "duplicate processor");
+    }
+    json!(result.into_values().collect::<Vec<_>>())
 }
 
 fn apply_conversion(slot: &mut Value, conversion: &ConversionDefinition) {
@@ -228,6 +284,7 @@ fn packet_models_match_ruby_snapshot_fields() {
                 "length_bits",
                 "byte_order",
                 "items",
+                "processors",
             ] {
                 assert!(
                     packet.get(field).is_some(),
@@ -242,6 +299,13 @@ fn packet_models_match_ruby_snapshot_fields() {
                 differences.push(format!("{fixture} {key:?}: missing packet"));
                 continue;
             };
+            let processors = processors_snapshot(&actual.processors);
+            if packet["processors"] != processors {
+                differences.push(format!(
+                    "{fixture} {key:?} processors: Ruby {} Rust {processors}",
+                    packet["processors"]
+                ));
+            }
             for (field, value) in [
                 ("description", json!(actual.description)),
                 ("length_bits", json!(actual.length_bits)),
@@ -279,6 +343,7 @@ fn packet_models_match_ruby_snapshot_fields() {
                     "units_full",
                     "format_string",
                     "conversions",
+                    "limits",
                 ] {
                     assert!(
                         item.get(field).is_some(),
@@ -317,6 +382,13 @@ fn packet_models_match_ruby_snapshot_fields() {
                     differences.push(format!(
                         "{fixture} {key:?} {} conversions: Ruby {} Rust {conversions}",
                         item.name, reference["conversions"]
+                    ));
+                }
+                let limits = limits_snapshot(item);
+                if reference["limits"] != limits {
+                    differences.push(format!(
+                        "{fixture} {key:?} {} limits: Ruby {} Rust {limits}",
+                        item.name, reference["limits"]
                     ));
                 }
                 for (field, value) in [
@@ -443,6 +515,48 @@ fn packet_models_match_ruby_snapshot_fields() {
 
     differences.sort();
     assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn limits_and_processors_match_ruby_cases() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let source = fs::read_to_string(root.join("phase0/limits-processors.txt")).unwrap();
+    let parsed = parse_packet_file("limits-processors.txt", &source);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let packet = &parsed.packets[0];
+    for fixture in ["demo", "install"] {
+        let golden: Value = serde_json::from_str(
+            &fs::read_to_string(
+                root.join("corpus/golden")
+                    .join(format!("packet_model_{fixture}.jsonl")),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let cases = &golden["limits_processor_cases"];
+        assert!(cases.is_object(), "missing limits and processor cases");
+        let items = cases["items"].as_array().expect("limits cases");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items.len(), packet.items.len());
+        for expected in items {
+            let name = expected["name"].as_str().expect("item name");
+            let item = packet
+                .items
+                .iter()
+                .find(|item| item.name == name)
+                .expect("case item");
+            assert_eq!(
+                limits_snapshot(item),
+                expected["limits"],
+                "{fixture} {name}"
+            );
+        }
+        assert_eq!(
+            processors_snapshot(&packet.processors),
+            cases["processors"],
+            "{fixture}"
+        );
+    }
 }
 
 #[test]

@@ -19,6 +19,7 @@ COPY phase0/generate-baseline.rb /phase0/generate-baseline.rb
 COPY phase0/inventory.rb /phase0/inventory.rb
 COPY phase0/packet-model.rb /phase0/packet-model.rb
 COPY phase0/conversions.txt /phase0/conversions.txt
+COPY phase0/limits-processors.txt /phase0/limits-processors.txt
 
 WORKDIR /phase0
 

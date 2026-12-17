@@ -75,6 +75,14 @@ normalized as the pinned Ruby parser reads them while the model retains the
 original source. Named arguments are compared with Ruby's `to_config` output,
 not arbitrary custom constructor state. Conversion execution is not tested.
 
+The same snapshots compare item limits sets, threshold values, and the final
+enabled and persistence settings, as well as processor names, classes, and
+arguments. Focused Ruby-backed cases cover multiple and replaced limits sets,
+disabled and green limits, and processor replacement. Processor arguments are
+compared with Ruby's `to_config` output, including projected defaults for the
+fixture's statistics and watermark processors. Limits and processors are not
+executed by the Rust model.
+
 Numeric constraint resolution supports Ruby's named integer and float
 constants and `MIN`/`MAX` for supported item widths. Integer comparisons are
 exact within the model's `i128` range; unsupported widths produce diagnostics.
@@ -84,9 +92,10 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Compare limits, processors and other model fields with independently
-   generated baselines. Extend conversion coverage to custom classes and
-   generic conversion overrides.
+1. Extend baseline comparisons to limits responses, limits groups, custom
+   processors and other model fields. Extend conversion coverage to custom
+   classes and generic conversion overrides. Differentially validate limits
+   declaration rules and diagnostics, including threshold ordering.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
 3. Validate generated and overridden objects beyond the two fixtures,

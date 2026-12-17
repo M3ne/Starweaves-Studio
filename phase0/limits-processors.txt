@@ -1,0 +1,10 @@
+TELEMETRY INST LIMITS_PROCESSORS BIG_ENDIAN "Limits and processor cases"
+  APPEND_ITEM TEMP 16 UINT "Temperature"
+    LIMITS default 2 enabled -20 -10 10 20 -5 5
+    LIMITS tvac 2 enabled -30 -15 15 30
+    LIMITS DEFAULT 2 ENABLED -40 -20 20 40
+  APPEND_ITEM PRESSURE 16 UINT "Pressure"
+    LIMITS DEFAULT 3 DISABLED 0 1 5 6 2 4
+  PROCESSOR stat statistics_processor.rb TEMP 5
+  PROCESSOR STAT statistics_processor.rb TEMP 10 RAW
+  PROCESSOR water watermark_processor.rb PRESSURE

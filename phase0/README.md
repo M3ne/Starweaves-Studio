@@ -30,6 +30,9 @@ The snapshots include effective conversion metadata and the separate
 `phase0/conversions.txt` cases for segmented, generic and replacement behavior.
 Generic source is compared after Ruby parser normalization; Rust retains the
 unmodified source. Named conversion arguments use Ruby's `to_config` output.
+The `phase0/limits-processors.txt` cases compare limits set replacement,
+enabled state, persistence, threshold values and processor replacement and
+arguments, without executing limits or processors.
 
 The generated packet log uses hostname `phase0` and fixed packet timestamps,
 so the binary fixture and SHA-256 can be reproduced.
