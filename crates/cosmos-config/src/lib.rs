@@ -88,9 +88,12 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
 
         let mut line = source_line.to_string();
         let first_word = line.split_whitespace().next();
-        if line.contains("<%") && !matches!(first_word, Some("COMMAND" | "TELEMETRY")) {
+        if let Some(start) = line
+            .find("<%")
+            .filter(|_| !matches!(first_word, Some("COMMAND" | "TELEMETRY")))
+        {
             document.diagnostics.push(error(
-                if line.contains("<%=") {
+                if line[start..].starts_with("<%=") {
                     "unsupported ERB expression"
                 } else {
                     "unsupported ERB control expression"
@@ -98,7 +101,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                 SourceLocation {
                     path: path.to_path_buf(),
                     line: line_number,
-                    column: first_column(&line),
+                    column: line[..start].chars().count() + 1,
                 },
             ));
             continue;
@@ -109,6 +112,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
             let mut columns = Vec::new();
             let mut column = 1;
             let mut remaining = line.as_str();
+            let mut invalid = false;
             while let Some(start) = remaining.find("<%") {
                 let literal = &remaining[..start];
                 cleaned.push_str(literal);
@@ -116,15 +120,38 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                     columns.push(column);
                     column += 1;
                 }
-                if let Some(end) = remaining[start + 2..].find("%>") {
-                    cleaned.push_str("template");
-                    columns.extend(std::iter::repeat(column).take("template".len()));
-                    column += remaining[start..start + 2 + end + 2].chars().count();
-                    remaining = &remaining[start + 2 + end + 2..];
-                } else {
-                    remaining = &remaining[start..];
+                if !remaining[start..].starts_with("<%=") {
+                    document.diagnostics.push(error(
+                        "unsupported ERB control expression",
+                        SourceLocation {
+                            path: path.to_path_buf(),
+                            line: line_number,
+                            column,
+                        },
+                    ));
+                    invalid = true;
                     break;
                 }
+                if let Some(end) = remaining[start + 3..].find("%>") {
+                    cleaned.push_str("template");
+                    columns.extend(std::iter::repeat(column).take("template".len()));
+                    column += remaining[start..start + 3 + end + 2].chars().count();
+                    remaining = &remaining[start + 3 + end + 2..];
+                } else {
+                    document.diagnostics.push(error(
+                        "unterminated ERB expression",
+                        SourceLocation {
+                            path: path.to_path_buf(),
+                            line: line_number,
+                            column,
+                        },
+                    ));
+                    invalid = true;
+                    break;
+                }
+            }
+            if invalid {
+                continue;
             }
             cleaned.push_str(remaining);
             for _ in remaining.chars() {
@@ -1438,6 +1465,39 @@ mod tests {
             .message
             .contains("unsupported ERB expression"));
         assert_eq!(document.diagnostics[0].location.line, 2);
+    }
+
+    #[test]
+    fn malformed_and_unsupported_erb_points_to_the_tag() {
+        let cases = [
+            (" \u{2003}ITEM X <% if true %>", "unsupported ERB control"),
+            (" \u{2003}ITEM X <%= value %>", "unsupported ERB expression"),
+            (
+                " \u{2003}COMMAND X <% if true %>",
+                "unsupported ERB control",
+            ),
+            (
+                " \u{2003}TELEMETRY X <%= unfinished",
+                "unterminated ERB expression",
+            ),
+        ];
+        for (line, message) in cases {
+            let document = parse_document("invalid.txt", line);
+            assert_eq!(
+                document.diagnostics.len(),
+                1,
+                "{line}: {:?}",
+                document.diagnostics
+            );
+            let diagnostic = &document.diagnostics[0];
+            assert!(diagnostic.message.contains(message), "{diagnostic:?}");
+            assert_eq!(diagnostic.location.path, Path::new("invalid.txt"));
+            assert_eq!(diagnostic.location.line, 1);
+            assert_eq!(
+                diagnostic.location.column,
+                line[..line.find("<%").unwrap()].chars().count() + 1
+            );
+        }
     }
 
     #[test]

@@ -531,7 +531,7 @@ fn replace_erbs(
     line: &str,
     target_name: &str,
     locals: &HashMap<String, i64>,
-) -> Result<(String, Vec<usize>), &'static str> {
+) -> Result<(String, Vec<usize>), (&'static str, usize)> {
     let mut output = String::new();
     let mut columns = Vec::new();
     let mut source_column = 1;
@@ -544,11 +544,11 @@ fn replace_erbs(
             source_column += 1;
         }
         if !remaining[start..].starts_with("<%=") {
-            return Err("unsupported ERB control expression");
+            return Err(("unsupported ERB control expression", source_column));
         }
         let expression_start = start + 3;
         let Some(end) = remaining[expression_start..].find("%>") else {
-            return Err("unsupported ERB expression");
+            return Err(("unsupported ERB expression", source_column));
         };
         let expression = remaining[expression_start..expression_start + end].trim();
         let value = if expression == "@target_name" {
@@ -556,10 +556,10 @@ fn replace_erbs(
         } else if let Some(value) = locals.get(expression) {
             value.to_string()
         } else {
-            return Err("unsupported ERB expression");
+            return Err(("unsupported ERB expression", source_column));
         };
         if value.contains('\n') {
-            return Err("ERB expression expands to multiple lines");
+            return Err(("ERB expression expands to multiple lines", source_column));
         }
         output.push_str(&value);
         columns.extend(std::iter::repeat(source_column).take(value.chars().count()));
@@ -768,12 +768,12 @@ fn expand_lines(
                         });
                         columns.push(line_columns);
                     }
-                    Err(message) => diagnostics.push(diagnostic(
+                    Err((message, error_column)) => diagnostics.push(diagnostic(
                         message,
                         SourceLocation {
                             path: path.to_path_buf(),
                             line: index + 1,
-                            column,
+                            column: error_column,
                         },
                     )),
                 }
@@ -793,13 +793,13 @@ fn expand_lines(
 
         let (expanded, line_columns) = match replace_erbs(line, target_name, locals) {
             Ok(expanded) => expanded,
-            Err(message) => {
+            Err((message, error_column)) => {
                 diagnostics.push(diagnostic(
                     message,
                     SourceLocation {
                         path: path.to_path_buf(),
                         line: index + 1,
-                        column,
+                        column: error_column,
                     },
                 ));
                 index += 1;
@@ -1556,36 +1556,51 @@ fn validate_constraints(item: &ItemDefinition) -> Result<(), (String, SourceLoca
     ) {
         return Ok(());
     }
-    let location = |keywords: &[&str]| {
+    let location = |locations: &[Option<&SourceLocation>]| {
         item.source_statements
             .iter()
             .rev()
-            .find(|statement| keywords.contains(&statement.keyword.as_str()))
+            .find(|statement| {
+                locations
+                    .iter()
+                    .flatten()
+                    .any(|location| **location == statement.location)
+            })
             .map(|statement| statement.location.clone())
+            .or_else(|| {
+                locations
+                    .iter()
+                    .flatten()
+                    .next()
+                    .map(|value| (*value).clone())
+            })
             .unwrap_or_else(|| item.location.clone())
     };
-    let parse = |value: &str, keyword: &str| {
+    let minimum_location = item.constraints.minimum_location.as_ref();
+    let maximum_location = item.constraints.maximum_location.as_ref();
+    let default_location = item.constraints.default_value_location.as_ref();
+    let parse = |value: &str, source: Option<&SourceLocation>| {
         resolve_numeric_constraint(value, item.data_type, item.bit_size)
-            .map_err(|message| (message, location(&[keyword])))
+            .map_err(|message| (message, location(&[source])))
     };
 
     let minimum = item
         .constraints
         .minimum
         .as_deref()
-        .map(|value| parse(value, "MINIMUM_VALUE"))
+        .map(|value| parse(value, minimum_location))
         .transpose()?;
     let maximum = item
         .constraints
         .maximum
         .as_deref()
-        .map(|value| parse(value, "MAXIMUM_VALUE"))
+        .map(|value| parse(value, maximum_location))
         .transpose()?;
     let default = item
         .constraints
         .default_value
         .as_deref()
-        .map(|value| parse(value, "DEFAULT_VALUE"))
+        .map(|value| parse(value, default_location))
         .transpose()?;
 
     if let (Some(minimum), Some(maximum)) = (minimum, maximum) {
@@ -1601,7 +1616,7 @@ fn validate_constraints(item: &ItemDefinition) -> Result<(), (String, SourceLoca
         if reversed {
             return Err((
                 "minimum constraint exceeds maximum constraint".to_string(),
-                location(&["MINIMUM_VALUE", "MAXIMUM_VALUE"]),
+                location(&[minimum_location, maximum_location]),
             ));
         }
     }
@@ -1619,7 +1634,7 @@ fn validate_constraints(item: &ItemDefinition) -> Result<(), (String, SourceLoca
     }) {
         return Err((
             "default value is outside the minimum/maximum constraints".to_string(),
-            location(&["MINIMUM_VALUE", "MAXIMUM_VALUE", "DEFAULT_VALUE"]),
+            location(&[minimum_location, maximum_location, default_location]),
         ));
     }
 
@@ -3690,6 +3705,39 @@ mod tests {
             Path::new("overrides.txt")
         );
         assert_eq!(base.diagnostics[0].location.line, 3);
+    }
+
+    #[test]
+    fn rejected_override_does_not_replace_effective_constraint_location() {
+        let mut base = parse_packet_file(
+            "commands.txt",
+            "COMMAND INST SET BIG_ENDIAN\nPARAMETER VALUE 0 8 UINT 0 10 5\n",
+        );
+        let overrides = parse_packet_file(
+            "overrides.txt",
+            "SELECT_COMMAND INST SET\nSELECT_PARAMETER VALUE\n  MINIMUM_VALUE 20\n    MINIMUM_VALUE\n",
+        );
+        assert!(base.diagnostics.is_empty(), "{:?}", base.diagnostics);
+        assert!(
+            overrides.diagnostics.is_empty(),
+            "{:?}",
+            overrides.diagnostics
+        );
+        apply_packet_overrides(
+            &mut base.packets,
+            overrides.overrides,
+            &mut base.diagnostics,
+        );
+        let diagnostic = base
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.message.contains("minimum constraint exceeds"))
+            .expect("reversed constraints");
+        assert_eq!(diagnostic.location.path, Path::new("overrides.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (3, 3)
+        );
     }
 
     #[test]

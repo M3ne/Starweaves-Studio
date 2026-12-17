@@ -70,6 +70,9 @@ point to the relevant source text. For supported packet templates, locations
 refer to the original file, including partials and repeated loop bodies;
 characters inserted by an expression map to the start of that expression.
 Expressions that expand to multiple lines are rejected with a diagnostic.
+Unsupported or malformed ERB tags point to the tag itself, including after
+other interpolations. Invalid constraint modifiers do not replace the source
+location of an earlier effective value.
 
 System, target and tool configurations identify their source file by path.
 Alias declarations retain their own location in the system configuration,
@@ -83,8 +86,9 @@ The source-location audit checks objects loaded from both fixtures and
 diagnostic cases for configuration validation, malformed packets, overrides,
 generic blocks, unsupported templates, partials and loops. Tests cover Unicode
 indentation and errors after interpolation, including errors inside included
-files. They do not exhaustively verify every malformed input or compare all
-diagnostics with Ruby.
+files. They also cover malformed constraint modifiers and errors following
+earlier template substitutions. They do not exhaustively verify every
+malformed input or compare all diagnostics with Ruby.
 
 ## Verification
 

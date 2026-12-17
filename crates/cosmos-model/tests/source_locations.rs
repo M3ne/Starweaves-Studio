@@ -286,7 +286,7 @@ fn multiline_template_values_are_reported_without_panicking() {
     assert_eq!(result.diagnostics.len(), 1);
     assert!(result.diagnostics[0].message.contains("multiple lines"));
     assert_eq!(result.diagnostics[0].location.line, 1);
-    assert_eq!(result.diagnostics[0].location.column, 3);
+    assert_eq!(result.diagnostics[0].location.column, 13);
 }
 
 #[test]
@@ -355,6 +355,48 @@ fn malformed_packet_diagnostics_keep_their_source_locations() {
 }
 
 #[test]
+fn rejected_constraint_modifiers_do_not_steal_diagnostic_locations() {
+    for (constraints, message, modifier) in [
+        ("BAD 10 5", "not an integer constraint", "MINIMUM_VALUE"),
+        ("20 10 5", "minimum constraint exceeds", "MINIMUM_VALUE"),
+        ("0 10 20", "default value is outside", "DEFAULT_VALUE"),
+    ] {
+        let source = format!(
+            "COMMAND INST SET BIG_ENDIAN\n  PARAMETER VALUE 0 8 UINT {constraints}\n    {modifier}\n"
+        );
+        let result = parse_packet_file_resolved("constraints.txt", &source, "INST");
+        let diagnostic = result
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.message.contains(message))
+            .unwrap_or_else(|| panic!("{message}: {:?}", result.diagnostics));
+        assert_eq!(diagnostic.location.path, Path::new("constraints.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (2, 3)
+        );
+        assert!(result.diagnostics.iter().any(|diagnostic| {
+            diagnostic.location.line == 3 && diagnostic.message.contains("requires one value")
+        }));
+    }
+
+    let result = parse_packet_file_resolved(
+        "constraints.txt",
+        "COMMAND INST SET BIG_ENDIAN\n  PARAMETER VALUE 0 8 UINT 0 10 5\n    MINIMUM_VALUE 20\n      MINIMUM_VALUE\n",
+        "INST",
+    );
+    let diagnostic = result
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.contains("minimum constraint exceeds"))
+        .expect("reversed constraints");
+    assert_eq!(
+        (diagnostic.location.line, diagnostic.location.column),
+        (3, 5)
+    );
+}
+
+#[test]
 fn unsupported_packet_templates_are_diagnosed_at_the_source() {
     let cases = [
         (
@@ -387,7 +429,7 @@ fn unsupported_packet_templates_are_diagnosed_at_the_source() {
         assert_eq!(diagnostic.location.path, Path::new("template.txt"));
         assert_eq!(
             (diagnostic.location.line, diagnostic.location.column),
-            (1, 3)
+            (1, source[..source.find("<%").unwrap()].chars().count() + 1)
         );
     }
 
@@ -494,7 +536,7 @@ fn partial_template_errors_keep_the_partial_path() {
         .expect("missing partial local");
     assert!(diagnostic.location.path.ends_with("_ccsds_cmd.txt"));
     assert_eq!(diagnostic.location.line, 9);
-    assert_keyword(&diagnostic.location, "ID_PARAMETER");
+    assert!(source_at(&diagnostic.location).starts_with("<%= id %>"));
 
     let recursive_path = path.with_file_name("_ccsds_cmd.txt");
     let result = parse_packet_file_resolved(
@@ -521,4 +563,30 @@ fn partial_template_errors_keep_the_partial_path() {
     assert_eq!(result.diagnostics.len(), 1);
     assert!(result.diagnostics[0].message.contains("recursive render"));
     assert_eq!(result.diagnostics[0].location.path, recursive_path);
+}
+
+#[test]
+fn inline_template_errors_point_to_the_offending_expression() {
+    let lines = [
+        " \u{2003}APPEND_ITEM <%= @target_name %>_<%= missing %> 8 UINT",
+        " \u{2003}COMMAND INST STATUS BIG_ENDIAN \"text <% if true %>\"",
+        " \u{2003}APPEND_ITEM <%= unfinished",
+    ];
+    for (line, marker) in lines
+        .into_iter()
+        .zip(["<%= missing", "<% if", "<%= unfinished"])
+    {
+        let result = parse_packet_file_resolved("inline.txt", line, "LONG_TARGET");
+        let diagnostic = result
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.message.contains("unsupported ERB"))
+            .unwrap_or_else(|| panic!("{line}: {:?}", result.diagnostics));
+        assert_eq!(diagnostic.location.path, Path::new("inline.txt"));
+        assert_eq!(diagnostic.location.line, 1);
+        assert_eq!(
+            diagnostic.location.column,
+            line[..line.find(marker).unwrap()].chars().count() + 1
+        );
+    }
 }

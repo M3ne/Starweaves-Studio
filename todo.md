@@ -20,6 +20,7 @@
 - [x] Source-location audit: verify fixture objects and representative diagnostics.
 - [x] Diagnostic coverage: test configuration, packet, override, partial and template error locations.
 - [x] Diagnose malformed loop headers, unmatched template ends and unsupported ERB comments.
+- [x] Verify inline ERB and rejected-constraint-modifier diagnostic locations.
 - [] Source-location audit: verify remaining malformed-input and unsupported-template diagnostics.
 - [] Generated objects and overrides: cover SYSTEM META fallbacks.
 - [] Remaining configuration differences: expand fixture comparisons and document unsupported templates.
