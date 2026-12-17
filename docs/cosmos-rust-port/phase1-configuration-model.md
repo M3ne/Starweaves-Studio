@@ -40,7 +40,10 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
 - Packet templates support the fixture's target-name interpolation, numeric
   loops and whole-line partial renders with optional integer locals.
   Unsupported template constructs produce diagnostics; arbitrary Ruby is not
-  evaluated. Recursive partials are detected using file identity when available.
+  evaluated. Loop variables must be valid supported local identifiers, and
+  standalone ERB comments must end on the same line without trailing text.
+  An `end` without a matching supported loop is diagnosed. Recursive partials
+  are detected using file identity when available.
 - Project loading adds the reserved telemetry time/count items and a command
   derived from `SYSTEM META` telemetry when present. `ModelOrigin` distinguishes
   generated objects from source declarations. Their locations point to the

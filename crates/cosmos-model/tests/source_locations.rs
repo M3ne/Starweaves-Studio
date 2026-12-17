@@ -400,6 +400,62 @@ fn unsupported_packet_templates_are_diagnosed_at_the_source() {
 }
 
 #[test]
+fn malformed_template_blocks_report_their_original_locations() {
+    let cases = [
+        ("  <% end %>\n", "no matching supported loop"),
+        (" \u{2003}<%# unfinished\n", "unterminated ERB comment"),
+        (
+            "  <%# ignored %> TELEMETRY INST STATUS BIG_ENDIAN\n",
+            "unsupported text after ERB comment",
+        ),
+        ("  <% (1..2)each do |i| %>\n", "unsupported ERB control"),
+        ("  <% (1..2)..each do |i| %>\n", "unsupported ERB control"),
+        ("  <% (1..2).each do |1i| %>\n", "unsupported ERB control"),
+        (
+            "  <% (1..2).each do |VALUE| %>\n",
+            "unsupported ERB control",
+        ),
+        ("  <% (1..2).each do |if| %>\n", "unsupported ERB control"),
+    ];
+    for (source, message) in cases {
+        let result = parse_packet_file_resolved("invalid-template.txt", source, "INST");
+        assert_eq!(
+            result.diagnostics.len(),
+            1,
+            "{source}: {:?}",
+            result.diagnostics
+        );
+        let diagnostic = &result.diagnostics[0];
+        assert!(diagnostic.message.contains(message), "{diagnostic:?}");
+        assert_eq!(diagnostic.location.path, Path::new("invalid-template.txt"));
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (1, 3)
+        );
+    }
+
+    let result = parse_packet_file_resolved(
+        "template.txt",
+        "  <%# supported comment %>  \n\
+         TELEMETRY INST STATUS BIG_ENDIAN\n\
+         <% (1..2).each do |_item| %>\n\
+         APPEND_ITEM VALUE<%= _item %> 8 UINT\n\
+         <% end %>\n\
+         <% (1..1).each do |\u{e9}| %>\n\
+         APPEND_ITEM EXTRA<%= \u{e9} %> 8 UINT\n\
+         <% end %>\n\
+         <% (1..1).each do |i| %>\n\
+         <% (1..2).each do |j| %>\n\
+         APPEND_ITEM N<%= i %>_<%= j %> 8 UINT\n\
+         <% end %>\n\
+         <% end %>\n",
+        "INST",
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(result.packets[0].items.len(), 5);
+}
+
+#[test]
 fn malformed_loop_body_diagnostic_maps_to_original_line() {
     let result = parse_packet_file_resolved(
         "template.txt",

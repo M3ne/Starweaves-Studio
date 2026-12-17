@@ -363,10 +363,56 @@ fn parse_loop(line: &str) -> Option<(String, i64, i64)> {
     let variable_start = each + "each do |".len();
     let variable_end = expression[variable_start..].find('|')? + variable_start;
     let variable = expression[variable_start..variable_end].trim().to_string();
-    if variable.is_empty() || !expression[variable_end + 1..].trim().is_empty() {
+    let mut variable_chars = variable.chars();
+    if !variable_chars.next().is_some_and(|character| {
+        character.is_ascii_lowercase() || character == '_' || !character.is_ascii()
+    }) || !variable_chars.all(|character| {
+        character.is_ascii_alphanumeric() || character == '_' || !character.is_ascii()
+    }) || matches!(
+        variable.as_str(),
+        "__ENCODING__"
+            | "__FILE__"
+            | "__LINE__"
+            | "alias"
+            | "and"
+            | "begin"
+            | "break"
+            | "case"
+            | "class"
+            | "def"
+            | "do"
+            | "else"
+            | "elsif"
+            | "end"
+            | "ensure"
+            | "false"
+            | "for"
+            | "if"
+            | "in"
+            | "module"
+            | "next"
+            | "nil"
+            | "not"
+            | "or"
+            | "redo"
+            | "rescue"
+            | "retry"
+            | "return"
+            | "self"
+            | "super"
+            | "then"
+            | "true"
+            | "undef"
+            | "unless"
+            | "until"
+            | "when"
+            | "while"
+            | "yield"
+    ) || !expression[variable_end + 1..].trim().is_empty()
+    {
         return None;
     }
-    let range = expression[..each].trim().trim_end_matches('.');
+    let range = expression[..each].trim().strip_suffix('.')?.trim();
     let range = range.strip_prefix('(')?.strip_suffix(')')?;
     let (minimum, maximum) = range.split_once("..")?;
     Some((
@@ -622,7 +668,37 @@ fn expand_lines(
             continue;
         }
 
-        if is_erb_end(trimmed) || trimmed.starts_with("<%#") {
+        if is_erb_end(trimmed) {
+            diagnostics.push(diagnostic(
+                "ERB end has no matching supported loop",
+                SourceLocation {
+                    path: path.to_path_buf(),
+                    line: index + 1,
+                    column,
+                },
+            ));
+            index += 1;
+            continue;
+        }
+
+        if let Some(comment) = trimmed.strip_prefix("<%#") {
+            let message = match comment.find("%>") {
+                None => Some("unterminated ERB comment"),
+                Some(end) if !comment[end + 2..].trim().is_empty() => {
+                    Some("unsupported text after ERB comment")
+                }
+                Some(_) => None,
+            };
+            if let Some(message) = message {
+                diagnostics.push(diagnostic(
+                    message,
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: index + 1,
+                        column,
+                    },
+                ));
+            }
             index += 1;
             continue;
         }
@@ -3321,11 +3397,15 @@ mod tests {
              APPEND_ITEM VALUE 8 UINT \"Value\"\n\
              <% end %>\n",
         );
-        assert_eq!(result.diagnostics.len(), 1);
+        assert_eq!(result.diagnostics.len(), 2);
         assert_eq!(result.diagnostics[0].location.line, 2);
         assert!(result.diagnostics[0]
             .message
             .contains("unsupported ERB control expression"));
+        assert_eq!(result.diagnostics[1].location.line, 4);
+        assert!(result.diagnostics[1]
+            .message
+            .contains("no matching supported loop"));
     }
 
     #[test]
