@@ -1,4 +1,7 @@
-use cosmos_model::{load_project_model, ByteOrder, DataType, ItemDefinition, ItemKind, PacketKind};
+use cosmos_model::{
+    load_project_model, resolve_numeric_constraint, ByteOrder, DataType, ItemDefinition, ItemKind,
+    NumericConstraint, PacketKind,
+};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -11,15 +14,23 @@ fn default_value(item: &ItemDefinition) -> Value {
         };
     };
     match item.data_type {
-        DataType::Uint | DataType::Int => {
-            let number = value
-                .strip_prefix("0x")
-                .and_then(|hex| i64::from_str_radix(hex, 16).ok())
-                .or_else(|| value.parse::<i64>().ok())
-                .expect("integer default");
-            json!(number)
+        DataType::Uint | DataType::Int | DataType::Float => {
+            match resolve_numeric_constraint(value, item.data_type, item.bit_size)
+                .expect("numeric default")
+            {
+                NumericConstraint::Integer(number) => {
+                    if let Ok(number) = i64::try_from(number) {
+                        json!(number)
+                    } else {
+                        json!(u64::try_from(number).expect("JSON integer default"))
+                    }
+                }
+                NumericConstraint::Float(number) => {
+                    assert!(number.is_finite(), "non-finite JSON default");
+                    json!(number)
+                }
+            }
         }
-        DataType::Float => json!(value.parse::<f64>().expect("floating-point default")),
         DataType::String | DataType::Block => {
             let bytes = if !item.constraints.default_value_quoted
                 && (value.starts_with("0x") || value.starts_with("0X"))
@@ -229,41 +240,32 @@ fn packet_models_match_ruby_snapshot_fields() {
                     ("maximum", item.constraints.maximum.as_deref()),
                 ] {
                     if let Some(source) = source {
-                        if source == "MIN"
-                            || source == "MAX"
-                            || source.starts_with("MIN_")
-                            || source.starts_with("MAX_")
-                        {
-                            continue;
-                        }
-                        let matches = match item.data_type {
-                            DataType::Uint | DataType::Int => {
-                                let actual = if let Some(hex) = source
-                                    .strip_prefix("0x")
-                                    .or_else(|| source.strip_prefix("0X"))
-                                {
-                                    i128::from_str_radix(hex, 16).expect("hex bound")
-                                } else {
-                                    source.parse::<i128>().expect("integer bound")
-                                };
-                                reference[field]
-                                    .as_i64()
-                                    .map(i128::from)
-                                    .or_else(|| reference[field].as_u64().map(i128::from))
-                                    == Some(actual)
-                            }
-                            DataType::Float => {
-                                reference[field].as_f64()
-                                    == Some(source.parse::<f64>().expect("float bound"))
-                            }
-                            _ => panic!("unexpected numeric bound for {}", item.name),
-                        };
+                        let matches =
+                            match resolve_numeric_constraint(source, item.data_type, item.bit_size)
+                                .expect("numeric bound")
+                            {
+                                NumericConstraint::Integer(actual) => {
+                                    reference[field]
+                                        .as_i64()
+                                        .map(i128::from)
+                                        .or_else(|| reference[field].as_u64().map(i128::from))
+                                        == Some(actual)
+                                }
+                                NumericConstraint::Float(actual) => {
+                                    reference[field].as_f64() == Some(actual)
+                                }
+                            };
                         if !matches {
                             differences.push(format!(
                                 "{fixture} {key:?} {} {field}: Ruby {} Rust {source}",
                                 item.name, reference[field]
                             ));
                         }
+                    } else if !reference[field].is_null() {
+                        differences.push(format!(
+                            "{fixture} {key:?} {} {field}: Ruby {} Rust null",
+                            item.name, reference[field]
+                        ));
                     }
                 }
                 let states: BTreeMap<_, _> = item

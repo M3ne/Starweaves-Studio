@@ -80,6 +80,12 @@ pub struct ValueConstraints {
     pub default_value_quoted: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NumericConstraint {
+    Integer(i128),
+    Float(f64),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StateDefinition {
     pub name: String,
@@ -988,18 +994,21 @@ fn value_constraints(
 }
 
 fn parse_integer_literal(value: &str) -> Option<i128> {
+    if let Ok(integer) = value.parse::<i128>() {
+        return Some(integer);
+    }
     let (negative, unsigned) = value
         .strip_prefix('-')
         .map_or((false, value), |value| (true, value));
-    let integer = if let Some(hex) = unsigned
+    let hex = unsigned
         .strip_prefix("0x")
-        .or_else(|| unsigned.strip_prefix("0X"))
-    {
-        i128::from_str_radix(hex, 16).ok()?
+        .or_else(|| unsigned.strip_prefix("0X"))?;
+    let magnitude = u128::from_str_radix(hex, 16).ok()?;
+    if negative && magnitude > 0 {
+        Some(-1 - i128::try_from(magnitude - 1).ok()?)
     } else {
-        unsigned.parse::<i128>().ok()?
-    };
-    Some(if negative { -integer } else { integer })
+        i128::try_from(magnitude).ok()
+    }
 }
 
 fn parse_item_metadata(
@@ -1245,65 +1254,188 @@ fn parse_item_metadata(
     }
 }
 
-fn validate_constraints(item: &ItemDefinition) -> Result<(), String> {
-    let parse = |value: &str| -> Result<Option<f64>, String> {
-        if value == "MIN"
-            || value == "MAX"
-            || value.starts_with("MIN_")
-            || value.starts_with("MAX_")
-        {
-            return Ok(None);
+pub fn resolve_numeric_constraint(
+    value: &str,
+    data_type: DataType,
+    bit_size: usize,
+) -> Result<NumericConstraint, String> {
+    fn integer_limit(signed: bool, bits: usize, maximum: bool) -> Option<i128> {
+        if signed {
+            if !(1..=128).contains(&bits) {
+                return None;
+            }
+            let minimum = i128::MIN >> (128 - bits);
+            Some(if maximum { -(minimum + 1) } else { minimum })
+        } else {
+            if bits > 127 {
+                return None;
+            }
+            Some(if maximum {
+                i128::MAX >> (127 - bits)
+            } else {
+                0
+            })
         }
-        let parsed = match item.data_type {
-            DataType::Uint | DataType::Int => parse_integer_literal(value)
-                .map(|number| number as f64)
-                .ok_or_else(|| format!("'{value}' is not an integer constraint"))?,
-            DataType::Float => value
-                .parse::<f64>()
-                .map_err(|_| format!("'{value}' is not a floating-point constraint"))?,
-            _ => return Ok(None),
+    }
+
+    let uppercase = value.to_ascii_uppercase();
+    let symbol = uppercase.as_str();
+    let resolved = if symbol == "MIN" || symbol == "MAX" {
+        let maximum = symbol == "MAX";
+        match data_type {
+            DataType::Uint | DataType::Int => NumericConstraint::Integer(
+                integer_limit(data_type == DataType::Int, bit_size, maximum)
+                    .ok_or_else(|| format!("unsupported bit size {bit_size} for {symbol}"))?,
+            ),
+            DataType::Float => {
+                let limit = match bit_size {
+                    32 => 3.402823e38,
+                    64 => f64::MAX,
+                    _ => return Err(format!("invalid FLOAT bit size {bit_size} for {symbol}")),
+                };
+                NumericConstraint::Float(if maximum { limit } else { -limit })
+            }
+            _ => return Err(format!("{symbol} requires a numeric data type")),
+        }
+    } else if symbol == "POS_INFINITY" || symbol == "NEG_INFINITY" {
+        NumericConstraint::Float(if symbol == "POS_INFINITY" {
+            f64::INFINITY
+        } else {
+            f64::NEG_INFINITY
+        })
+    } else if let Some((direction, suffix)) = symbol.split_once('_') {
+        let maximum = match direction {
+            "MIN" => false,
+            "MAX" => true,
+            _ => return Err(format!("unknown numeric constraint '{value}'")),
         };
-        if !parsed.is_finite() {
-            return Err(format!("'{value}' is not finite"));
+        match suffix {
+            "FLOAT32" => NumericConstraint::Float(if maximum { 3.402823e38 } else { -3.402823e38 }),
+            "FLOAT64" => NumericConstraint::Float(if maximum { f64::MAX } else { -f64::MAX }),
+            _ => {
+                let (signed, width) = if let Some(width) = suffix.strip_prefix("UINT") {
+                    (false, width)
+                } else if let Some(width) = suffix.strip_prefix("INT") {
+                    (true, width)
+                } else {
+                    return Err(format!("unknown numeric constraint '{value}'"));
+                };
+                let bits = width
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|bits| matches!(bits, 8 | 16 | 32 | 64) && width == bits.to_string())
+                    .ok_or_else(|| format!("unknown numeric constraint '{value}'"))?;
+                NumericConstraint::Integer(
+                    integer_limit(signed, bits, maximum).expect("known width"),
+                )
+            }
         }
-        if item.data_type == DataType::Uint && parsed < 0.0 {
-            return Err(format!("'{value}' is negative for an unsigned item"));
+    } else {
+        match data_type {
+            DataType::Uint | DataType::Int => NumericConstraint::Integer(
+                parse_integer_literal(value)
+                    .ok_or_else(|| format!("'{value}' is not an integer constraint"))?,
+            ),
+            DataType::Float => NumericConstraint::Float(
+                value
+                    .parse::<f64>()
+                    .map_err(|_| format!("'{value}' is not a floating-point constraint"))?,
+            ),
+            _ => return Err("numeric constraint requires a numeric data type".to_string()),
         }
-        Ok(Some(parsed))
+    };
+
+    match (data_type, resolved) {
+        (DataType::Uint, NumericConstraint::Integer(number)) if number < 0 => {
+            Err(format!("'{value}' is negative for an unsigned item"))
+        }
+        (DataType::Uint | DataType::Int, NumericConstraint::Integer(number)) => {
+            Ok(NumericConstraint::Integer(number))
+        }
+        (DataType::Float, NumericConstraint::Integer(number)) => {
+            Ok(NumericConstraint::Float(number as f64))
+        }
+        (DataType::Float, NumericConstraint::Float(number))
+            if number.is_finite() || matches!(symbol, "POS_INFINITY" | "NEG_INFINITY") =>
+        {
+            Ok(NumericConstraint::Float(number))
+        }
+        _ => Err(format!("'{value}' is not valid for the item data type")),
+    }
+}
+
+fn validate_constraints(item: &ItemDefinition) -> Result<(), (String, SourceLocation)> {
+    if !matches!(
+        item.data_type,
+        DataType::Uint | DataType::Int | DataType::Float
+    ) {
+        return Ok(());
+    }
+    let location = |keywords: &[&str]| {
+        item.source_statements
+            .iter()
+            .rev()
+            .find(|statement| keywords.contains(&statement.keyword.as_str()))
+            .map(|statement| statement.location.clone())
+            .unwrap_or_else(|| item.location.clone())
+    };
+    let parse = |value: &str, keyword: &str| {
+        resolve_numeric_constraint(value, item.data_type, item.bit_size)
+            .map_err(|message| (message, location(&[keyword])))
     };
 
     let minimum = item
         .constraints
         .minimum
         .as_deref()
-        .map(parse)
-        .transpose()?
-        .flatten();
+        .map(|value| parse(value, "MINIMUM_VALUE"))
+        .transpose()?;
     let maximum = item
         .constraints
         .maximum
         .as_deref()
-        .map(parse)
-        .transpose()?
-        .flatten();
+        .map(|value| parse(value, "MAXIMUM_VALUE"))
+        .transpose()?;
     let default = item
         .constraints
         .default_value
         .as_deref()
-        .map(parse)
-        .transpose()?
-        .flatten();
+        .map(|value| parse(value, "DEFAULT_VALUE"))
+        .transpose()?;
 
     if let (Some(minimum), Some(maximum)) = (minimum, maximum) {
-        if minimum > maximum {
-            return Err("minimum constraint exceeds maximum constraint".to_string());
+        let reversed = match (minimum, maximum) {
+            (NumericConstraint::Integer(minimum), NumericConstraint::Integer(maximum)) => {
+                minimum > maximum
+            }
+            (NumericConstraint::Float(minimum), NumericConstraint::Float(maximum)) => {
+                minimum > maximum
+            }
+            _ => unreachable!("constraints use the item data type"),
+        };
+        if reversed {
+            return Err((
+                "minimum constraint exceeds maximum constraint".to_string(),
+                location(&["MINIMUM_VALUE", "MAXIMUM_VALUE"]),
+            ));
         }
     }
-    if default.is_some_and(|value| {
-        minimum.is_some_and(|minimum| value < minimum)
-            || maximum.is_some_and(|maximum| value > maximum)
+    if default.is_some_and(|value| match value {
+        NumericConstraint::Integer(value) => {
+            minimum.is_some_and(|min| matches!(min, NumericConstraint::Integer(n) if value < n))
+                || maximum
+                    .is_some_and(|max| matches!(max, NumericConstraint::Integer(n) if value > n))
+        }
+        NumericConstraint::Float(value) => {
+            minimum.is_some_and(|min| matches!(min, NumericConstraint::Float(n) if value < n))
+                || maximum
+                    .is_some_and(|max| matches!(max, NumericConstraint::Float(n) if value > n))
+        }
     }) {
-        return Err("default value is outside the minimum/maximum constraints".to_string());
+        return Err((
+            "default value is outside the minimum/maximum constraints".to_string(),
+            location(&["MINIMUM_VALUE", "MAXIMUM_VALUE", "DEFAULT_VALUE"]),
+        ));
     }
 
     Ok(())
@@ -2314,10 +2446,8 @@ fn parse_packet_document(
                 ));
             }
             parse_item_metadata(item, packet.kind, &mut result.diagnostics);
-            if let Err(message) = validate_constraints(item) {
-                result
-                    .diagnostics
-                    .push(diagnostic(message, item.location.clone()));
+            if let Err((message, location)) = validate_constraints(item) {
+                result.diagnostics.push(diagnostic(message, location));
             }
         }
     }
@@ -2342,6 +2472,7 @@ fn apply_packet_overrides(
     overrides: Vec<PacketOverride>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    let mut constraint_overrides = HashSet::new();
     for override_entry in overrides {
         let Some(packet) = packets.iter_mut().find(|packet| {
             packet.target == override_entry.target && packet.name == override_entry.packet
@@ -2473,6 +2604,16 @@ fn apply_packet_overrides(
                 if let Some(item_name) = override_entry.item.as_deref() {
                     if let Some(item) = packet.items.iter_mut().find(|item| item.name == item_name)
                     {
+                        if matches!(
+                            override_entry.statement.keyword.as_str(),
+                            "MINIMUM_VALUE" | "MAXIMUM_VALUE" | "DEFAULT_VALUE"
+                        ) {
+                            constraint_overrides.insert((
+                                packet.target.clone(),
+                                packet.name.clone(),
+                                item.name.clone(),
+                            ));
+                        }
                         item.source_statements
                             .push(override_entry.statement.clone());
                     } else {
@@ -2500,6 +2641,15 @@ fn apply_packet_overrides(
                 item.format_string = None;
             }
             parse_item_metadata(item, packet.kind, diagnostics);
+            if constraint_overrides.contains(&(
+                packet.target.clone(),
+                packet.name.clone(),
+                item.name.clone(),
+            )) {
+                if let Err((message, location)) = validate_constraints(item) {
+                    diagnostics.push(diagnostic(message, location));
+                }
+            }
         }
     }
 }
@@ -2887,6 +3037,150 @@ mod tests {
             .diagnostics
             .iter()
             .any(|diagnostic| diagnostic.message.contains("unsigned")));
+    }
+
+    #[test]
+    fn resolves_symbolic_numeric_constraints() {
+        for (value, data_type, bits, expected) in [
+            ("min", DataType::Int, 8, NumericConstraint::Integer(-128)),
+            (
+                "MAX",
+                DataType::Int,
+                64,
+                NumericConstraint::Integer(i64::MAX.into()),
+            ),
+            (
+                "-0x80000000000000000000000000000000",
+                DataType::Int,
+                128,
+                NumericConstraint::Integer(i128::MIN),
+            ),
+            ("MIN", DataType::Uint, 64, NumericConstraint::Integer(0)),
+            (
+                "MAX",
+                DataType::Uint,
+                64,
+                NumericConstraint::Integer(u64::MAX.into()),
+            ),
+            (
+                "MAX_UINT64",
+                DataType::Int,
+                8,
+                NumericConstraint::Integer(u64::MAX.into()),
+            ),
+            (
+                "min_int16",
+                DataType::Int,
+                8,
+                NumericConstraint::Integer(i16::MIN.into()),
+            ),
+            (
+                "MIN",
+                DataType::Float,
+                32,
+                NumericConstraint::Float(-3.402823e38),
+            ),
+            (
+                "MAX_FLOAT64",
+                DataType::Float,
+                32,
+                NumericConstraint::Float(f64::MAX),
+            ),
+            (
+                "NEG_INFINITY",
+                DataType::Float,
+                64,
+                NumericConstraint::Float(f64::NEG_INFINITY),
+            ),
+            (
+                "pos_infinity",
+                DataType::Float,
+                64,
+                NumericConstraint::Float(f64::INFINITY),
+            ),
+        ] {
+            assert_eq!(
+                resolve_numeric_constraint(value, data_type, bits),
+                Ok(expected)
+            );
+        }
+        for (value, data_type, bits) in [
+            ("MAX_UNKNOWN", DataType::Int, 8),
+            ("MIN_UINT08", DataType::Int, 8),
+            ("MIN", DataType::Float, 16),
+            ("MAX", DataType::Uint, 128),
+            ("POS_INFINITY", DataType::Int, 64),
+            ("MAX_FLOAT32", DataType::Int, 32),
+            ("1e999", DataType::Float, 64),
+        ] {
+            assert!(
+                resolve_numeric_constraint(value, data_type, bits).is_err(),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn validates_symbolic_constraints_with_exact_integer_precision_and_locations() {
+        let result = parse_packet_file(
+            "commands.txt",
+            "COMMAND INST SET BIG_ENDIAN \"Set\"\n\
+             PARAMETER GOOD 0 64 UINT MIN MAX_UINT64 MAX \"Good\"\n\
+             PARAMETER TOO_LARGE 64 64 UINT 0 18446744073709551614 MAX_UINT64 \"Bad default\"\n\
+             PARAMETER BAD_SYMBOL 128 8 INT MIN MAX 0 \"Bad symbol\"\n\
+             MAXIMUM_VALUE MAX_NOPE\n\
+             PARAMETER BAD_ORDER 136 8 INT MIN MAX 0 \"Bad order\"\n\
+             MINIMUM_VALUE MAX_INT16\n\
+             PARAMETER BAD_WIDTH 144 16 FLOAT MIN MAX 0 \"Bad float\"\n",
+        );
+        assert_eq!(result.diagnostics.len(), 4, "{:?}", result.diagnostics);
+        for (line, message) in [
+            (3, "outside"),
+            (5, "unknown numeric constraint"),
+            (7, "minimum constraint exceeds"),
+            (8, "invalid FLOAT bit size"),
+        ] {
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.location.line == line && d.message.contains(message)),
+                "missing {line}: {message}: {:?}",
+                result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn validates_symbolic_constraint_overrides() {
+        let mut base = parse_packet_file(
+            "commands.txt",
+            "COMMAND INST SET BIG_ENDIAN \"Set\"\n\
+             PARAMETER VALUE 0 8 UINT MIN MAX 0 \"Value\"\n",
+        );
+        let overrides = parse_packet_file(
+            "overrides.txt",
+            "SELECT_COMMAND INST SET\n\
+             SELECT_PARAMETER VALUE\n\
+             DEFAULT_VALUE MAX_UINT16\n",
+        );
+        assert!(
+            overrides.diagnostics.is_empty(),
+            "{:?}",
+            overrides.diagnostics
+        );
+        apply_packet_overrides(
+            &mut base.packets,
+            overrides.overrides,
+            &mut base.diagnostics,
+        );
+        assert_eq!(base.diagnostics.len(), 1, "{:?}", base.diagnostics);
+        assert!(base.diagnostics[0].message.contains("outside"));
+        assert_eq!(
+            base.diagnostics[0].location.path,
+            Path::new("overrides.txt")
+        );
+        assert_eq!(base.diagnostics[0].location.line, 3);
     }
 
     #[test]

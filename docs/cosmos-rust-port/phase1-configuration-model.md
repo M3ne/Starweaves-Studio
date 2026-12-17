@@ -65,14 +65,17 @@ python -m unittest discover -s scripts -p "test_*.py"
 
 The packet snapshot test compares both fixtures against Ruby-generated packet
 membership, descriptions, byte order, lengths, item layout, states, units,
-formats, identifier values, required flags, defaults and explicit numeric
-bounds. Symbolic bounds are not yet compared. The corpus README and Phase 0
+formats, identifier values, required flags, defaults and numeric and symbolic
+bounds. Numeric constraint resolution supports Ruby's named integer and float
+constants and `MIN`/`MAX` for supported item widths. Integer comparisons are
+exact within the model's `i128` range; unsupported widths produce diagnostics.
+The corpus README and Phase 0
 documentation explain baseline regeneration; Ruby is not a Rust runtime
 dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Compare symbolic bounds, conversions, limits, processors and other model
+1. Compare conversions, limits, processors and other model
    fields with independently generated baselines.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
