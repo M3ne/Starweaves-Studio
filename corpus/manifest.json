@@ -75,25 +75,32 @@
   ],
   "differential_cases": [
     {
-      "id": "command_bytes"
+      "id": "command_bytes",
+      "fixtures": ["demo"]
     },
     {
-      "id": "decoded_telemetry"
+      "id": "decoded_telemetry",
+      "fixtures": ["demo"]
     },
     {
-      "id": "limits_transitions"
+      "id": "limits_transitions",
+      "fixtures": ["demo"]
     },
     {
-      "id": "packet_logs"
+      "id": "packet_logs",
+      "fixtures": ["demo"]
     },
     {
-      "id": "replay_sequences"
+      "id": "replay_sequences",
+      "fixtures": ["demo"]
     },
     {
-      "id": "server_api_responses"
+      "id": "server_api_responses",
+      "fixtures": ["demo"]
     },
     {
-      "id": "configuration_diagnostics"
+      "id": "configuration_diagnostics",
+      "fixtures": ["demo", "install"]
     }
   ]
 }

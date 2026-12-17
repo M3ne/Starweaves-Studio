@@ -1246,6 +1246,10 @@ mod tests {
     fn loads_demo_and_install_fixtures() {
         let fixture =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/fixtures/cosmos-4.5.2");
+        let golden_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/golden/configuration_diagnostics.jsonl");
+        let golden = fs::read_to_string(golden_path).expect("configuration golden should load");
+
         for project in ["demo", "install"] {
             let loaded = load_project(fixture.join(project));
             assert!(
@@ -1254,6 +1258,13 @@ mod tests {
                 loaded.diagnostics
             );
             let project_config = loaded.project.expect("project config should load");
+            let mut actual_targets: Vec<_> = project_config.targets.keys().cloned().collect();
+            actual_targets.sort();
+            assert_eq!(
+                actual_targets,
+                golden_project_targets(&golden, project),
+                "{project}: target set differs from Ruby baseline"
+            );
             assert!(project_config
                 .system
                 .statements
@@ -1307,5 +1318,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn golden_project_targets(golden: &str, fixture: &str) -> Vec<String> {
+        let fixture_marker = format!("\"fixture\":\"{fixture}\",\"case\":\"project_load\"");
+        let record = golden
+            .lines()
+            .find(|line| line.contains(&fixture_marker))
+            .unwrap_or_else(|| panic!("missing project_load golden for {fixture}"));
+        let targets_marker = "\"targets\":[";
+        let targets_start = record
+            .find(targets_marker)
+            .unwrap_or_else(|| panic!("missing target list in {fixture} golden"))
+            + targets_marker.len();
+        let targets_end = targets_start
+            + record[targets_start..]
+                .find(']')
+                .unwrap_or_else(|| panic!("unterminated target list in {fixture} golden"));
+
+        record[targets_start..targets_end]
+            .split(',')
+            .filter(|target| !target.is_empty())
+            .map(|target| target.trim_matches('"').to_string())
+            .collect()
     }
 }

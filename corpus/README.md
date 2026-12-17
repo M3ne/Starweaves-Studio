@@ -26,10 +26,14 @@ rendered packet partials, array and identifier items, legacy macro expansion,
 limits groups, and telemetry overrides. Unsupported ERB control expressions
 produce source-located diagnostics. The tests also load target-scoped tool
 configurations and preserve generic Ruby conversion bodies as source-located
-data; the Rust loader does not execute those bodies. Run
+data; the Rust loader does not execute those bodies. Configuration target sets
+are checked against the Ruby-generated project-load records. Run
 `cargo test --workspace --all-targets` to execute them. Run
 `python scripts/differential-harness.py --help` for the Ruby-versus-Rust
-comparison interface.
+comparison interface. Each command must be a shell template containing
+`{case}` and `{fixture}`; the harness runs it once per fixture selected by the
+manifest. For example, a command adapter can accept
+`--case {case} --fixture {fixture}` and emit normalized output for comparison.
 
 Run `powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1` from Windows
 PowerShell to rebuild the Docker baseline, regenerate every artifact, and

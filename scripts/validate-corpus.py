@@ -161,9 +161,29 @@ def validate_corpus(root=ROOT):
     require(bool(differential_cases), "differential cases are missing")
     case_ids = {case_item.get("id") for case_item in differential_cases}
     require(
+        len(case_ids) == len(differential_cases),
+        "differential case ids must be unique",
+    )
+    require(
         case_ids == artifact_ids,
         "differential cases must cover every artifact category",
     )
+    fixture_names = {
+        fixture.get("path", "").rsplit("/", 1)[-1]
+        for fixture in fixtures
+    }
+    for case_item in differential_cases:
+        case_id = case_item.get("id", "<unnamed>")
+        selected_fixtures = case_item.get("fixtures")
+        require(
+            isinstance(selected_fixtures, list) and bool(selected_fixtures),
+            f"differential case {case_id} must select at least one fixture",
+        )
+        if isinstance(selected_fixtures, list):
+            require(
+                set(selected_fixtures) <= fixture_names,
+                f"differential case {case_id} selects an unknown fixture",
+            )
     return errors, manifest
 
 

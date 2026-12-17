@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,10 @@ SCRIPT = Path(__file__).with_name("validate-corpus.py")
 SPEC = importlib.util.spec_from_file_location("validate_corpus", SCRIPT)
 VALIDATOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VALIDATOR)
+HARNESS_SCRIPT = Path(__file__).with_name("differential-harness.py")
+HARNESS_SPEC = importlib.util.spec_from_file_location("differential_harness", HARNESS_SCRIPT)
+HARNESS = importlib.util.module_from_spec(HARNESS_SPEC)
+HARNESS_SPEC.loader.exec_module(HARNESS)
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -91,6 +96,30 @@ class CorpusValidationTests(unittest.TestCase):
                     )
                 }
                 self.assertEqual(sorted(inventoried - recognized), [])
+
+    def test_differential_command_is_scoped_to_case_and_fixture(self):
+        command = "runner --case {case} --fixture {fixture}"
+        self.assertEqual(
+            HARNESS.render_command(command, "configuration_diagnostics", "install"),
+            "runner --case configuration_diagnostics --fixture install",
+        )
+        with self.assertRaisesRegex(ValueError, "must contain"):
+            HARNESS.render_command("runner --all", "configuration_diagnostics", "install")
+
+    def test_differential_runner_executes_the_selected_case_and_fixture(self):
+        command = (
+            f'"{sys.executable}" -c "import sys; print(sys.argv[1], sys.argv[2])" '
+            "{case} {fixture}"
+        )
+        result = HARNESS.run(command, "configuration_diagnostics", "install")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "configuration_diagnostics install")
+
+    def test_differential_cases_select_known_fixtures(self):
+        manifest = VALIDATOR.validate_corpus()[1]
+        cases = {case["id"]: case["fixtures"] for case in manifest["differential_cases"]}
+        self.assertEqual(cases["configuration_diagnostics"], ["demo", "install"])
+        self.assertTrue(all(fixtures for fixtures in cases.values()))
 
 
 if __name__ == "__main__":

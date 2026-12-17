@@ -12,18 +12,32 @@ MANIFEST = ROOT / "corpus" / "manifest.json"
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Compare a Ruby baseline command with a Rust candidate command."
+        description="Compare case-specific Ruby baseline and Rust candidate commands."
     )
-    parser.add_argument("--ruby-command", required=True)
-    parser.add_argument("--rust-command", required=True)
+    parser.add_argument(
+        "--ruby-command",
+        required=True,
+        help="Shell command template containing {case} and {fixture} placeholders",
+    )
+    parser.add_argument(
+        "--rust-command",
+        required=True,
+        help="Shell command template containing {case} and {fixture} placeholders",
+    )
     parser.add_argument("--case", help="Differential case id from the manifest")
     return parser.parse_args()
 
 
-def run(command):
+def render_command(command, case_id, fixture):
+    if "{case}" not in command or "{fixture}" not in command:
+        raise ValueError("command template must contain {case} and {fixture}")
+    return command.replace("{case}", case_id).replace("{fixture}", fixture)
+
+
+def run(command, case_id, fixture):
     try:
         return subprocess.run(
-            command,
+            render_command(command, case_id, fixture),
             cwd=ROOT,
             shell=True,
             capture_output=True,
@@ -51,29 +65,40 @@ def main():
         return
 
     failures = 0
+    comparisons = 0
     for case in cases:
-        ruby = run(args.ruby_command)
-        rust = run(args.rust_command)
-        if (
-            ruby.returncode != rust.returncode
-            or ruby.stdout != rust.stdout
-            or ruby.stderr != rust.stderr
-        ):
-            failures += 1
-            print(f"CONTRACT DIFFERENCE: {case['id']}")
-            print(f"Ruby exit: {ruby.returncode}; Rust exit: {rust.returncode}")
-            print("Ruby stdout:")
-            print(ruby.stdout, end="")
-            print("Rust stdout:")
-            print(rust.stdout, end="")
-            print("Ruby stderr:")
-            print(ruby.stderr, end="")
-            print("Rust stderr:")
-            print(rust.stderr, end="")
+        fixtures = case.get("fixtures")
+        if not isinstance(fixtures, list) or not fixtures:
+            print(f"ERROR: differential case {case.get('id', '<unnamed>')} has no fixtures")
+            raise SystemExit(2)
+        for fixture in fixtures:
+            comparisons += 1
+            try:
+                ruby = run(args.ruby_command, case["id"], fixture)
+                rust = run(args.rust_command, case["id"], fixture)
+            except ValueError as error:
+                print(f"ERROR: {error}")
+                raise SystemExit(2)
+            if (
+                ruby.returncode != rust.returncode
+                or ruby.stdout != rust.stdout
+                or ruby.stderr != rust.stderr
+            ):
+                failures += 1
+                print(f"CONTRACT DIFFERENCE: {case['id']} ({fixture})")
+                print(f"Ruby exit: {ruby.returncode}; Rust exit: {rust.returncode}")
+                print("Ruby stdout:")
+                print(ruby.stdout, end="")
+                print("Rust stdout:")
+                print(rust.stdout, end="")
+                print("Ruby stderr:")
+                print(ruby.stderr, end="")
+                print("Rust stderr:")
+                print(rust.stderr, end="")
 
     if failures:
         raise SystemExit(1)
-    print(f"Compared {len(cases)} differential case(s).")
+    print(f"Compared {comparisons} differential case/fixture run(s).")
 
 
 if __name__ == "__main__":
