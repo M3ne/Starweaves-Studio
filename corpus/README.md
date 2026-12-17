@@ -18,15 +18,16 @@ diagnostics.
 Run `python scripts/validate-corpus.py` to validate the manifest, fixture
 paths, JSONL golden records, inventory, and packet-log size/hash. Run
 `python -m unittest discover -s scripts -p "test_*.py"` for the corpus
-validator regression tests.
+validator and parser keyword-inventory regression tests.
 
 The Rust workspace tests include Phase 1 configuration/model acceptance checks
 for both project fixtures, including source locations, target aliases,
-rendered packet partials, array definitions, limits groups, and telemetry
-overrides. They also load target-scoped tool configurations and preserve
-generic Ruby conversion bodies as source-located data; the Rust loader does not
-execute those bodies. Run `cargo test --workspace --all-targets` to execute
-them. Run
+rendered packet partials, array and identifier items, legacy macro expansion,
+limits groups, and telemetry overrides. Unsupported ERB control expressions
+produce source-located diagnostics. The tests also load target-scoped tool
+configurations and preserve generic Ruby conversion bodies as source-located
+data; the Rust loader does not execute those bodies. Run
+`cargo test --workspace --all-targets` to execute them. Run
 `python scripts/differential-harness.py --help` for the Ruby-versus-Rust
 comparison interface.
 

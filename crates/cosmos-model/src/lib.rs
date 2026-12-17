@@ -215,6 +215,21 @@ struct TemplateExpansion {
     diagnostics: Vec<Diagnostic>,
 }
 
+#[derive(Clone, Debug)]
+enum MacroFormatPart {
+    Literal(String),
+    Name { width: usize },
+    Index { width: usize, zero_pad: bool },
+}
+
+#[derive(Clone, Debug)]
+struct MacroAppend {
+    indices: Vec<i64>,
+    format: Vec<MacroFormatPart>,
+    item_start: usize,
+    location: SourceLocation,
+}
+
 fn diagnostic(message: impl Into<String>, location: SourceLocation) -> Diagnostic {
     Diagnostic {
         severity: DiagnosticSeverity::Error,
@@ -281,7 +296,9 @@ fn parse_render(line: &str) -> Option<(String, HashMap<String, i64>)> {
     remainder = &remainder[end_quote + 1..];
 
     let mut locals = HashMap::new();
-    let locals_marker = remainder.find("locals")?;
+    let Some(locals_marker) = remainder.find("locals") else {
+        return Some((name, locals));
+    };
     let mut search = &remainder[locals_marker + "locals".len()..];
     let open = search.find('{')?;
     search = &search[open + 1..];
@@ -322,6 +339,111 @@ fn parse_loop(line: &str) -> Option<(String, i64, i64)> {
     ))
 }
 
+fn parse_macro_format(format: &str) -> Option<Vec<MacroFormatPart>> {
+    let mut parts = Vec::new();
+    let mut literal = String::new();
+    let mut characters = format.chars().peekable();
+    let mut names = 0;
+    let mut indices = 0;
+
+    while let Some(character) = characters.next() {
+        if character != '%' {
+            literal.push(character);
+            continue;
+        }
+        if characters.peek() == Some(&'%') {
+            characters.next();
+            literal.push('%');
+            continue;
+        }
+        if !literal.is_empty() {
+            parts.push(MacroFormatPart::Literal(std::mem::take(&mut literal)));
+        }
+
+        let zero_pad = characters.peek() == Some(&'0');
+        if zero_pad {
+            characters.next();
+        }
+        let mut width = 0usize;
+        let mut has_width = false;
+        while let Some(character) = characters.peek().copied() {
+            let Some(digit) = character.to_digit(10) else {
+                break;
+            };
+            width = width.checked_mul(10)?.checked_add(digit as usize)?;
+            has_width = true;
+            characters.next();
+        }
+        match characters.next()? {
+            's' => {
+                if zero_pad {
+                    return None;
+                }
+                names += 1;
+                parts.push(MacroFormatPart::Name {
+                    width: if has_width { width } else { 0 },
+                });
+            }
+            'd' => {
+                indices += 1;
+                parts.push(MacroFormatPart::Index {
+                    width: if has_width { width } else { 0 },
+                    zero_pad,
+                });
+            }
+            _ => return None,
+        }
+    }
+
+    if !literal.is_empty() {
+        parts.push(MacroFormatPart::Literal(literal));
+    }
+    (names == 1 && indices == 1).then_some(parts)
+}
+
+fn format_macro_name(parts: &[MacroFormatPart], name: &str, index: i64) -> String {
+    let mut result = String::new();
+    for part in parts {
+        match part {
+            MacroFormatPart::Literal(value) => result.push_str(value),
+            MacroFormatPart::Name { width } => {
+                for _ in name.len()..*width {
+                    result.push(' ');
+                }
+                result.push_str(name);
+            }
+            MacroFormatPart::Index { width, zero_pad } => {
+                let value = index.to_string();
+                if *zero_pad && value.starts_with('-') {
+                    result.push('-');
+                    for _ in value.len()..*width {
+                        result.push('0');
+                    }
+                    result.push_str(&value[1..]);
+                } else {
+                    for _ in value.len()..*width {
+                        result.push(if *zero_pad { '0' } else { ' ' });
+                    }
+                    result.push_str(&value);
+                }
+            }
+        }
+    }
+    result
+}
+
+fn macro_indices(first: i64, last: i64) -> Option<Vec<i64>> {
+    let count = (i128::from(first) - i128::from(last)).unsigned_abs() + 1;
+    if count > 100_000 {
+        return None;
+    }
+    if first <= last {
+        Some((first..=last).collect())
+    } else {
+        Some((last..=first).rev().collect())
+    }
+}
+
 fn replace_erbs(
     line: &str,
     target_name: &str,
@@ -356,7 +478,7 @@ fn find_matching_end(lines: &[&str], start: usize) -> Option<usize> {
         let trimmed = line.trim();
         if parse_loop(trimmed).is_some() {
             depth += 1;
-        } else if trimmed == "<% end %>" {
+        } else if is_erb_end(trimmed) {
             depth -= 1;
             if depth == 0 {
                 return Some(index);
@@ -364,6 +486,12 @@ fn find_matching_end(lines: &[&str], start: usize) -> Option<usize> {
         }
     }
     None
+}
+
+fn is_erb_end(line: &str) -> bool {
+    line.strip_prefix("<%")
+        .and_then(|line| line.strip_suffix("%>"))
+        .is_some_and(|expression| expression.trim() == "end")
 }
 
 fn expand_lines(
@@ -419,7 +547,7 @@ fn expand_lines(
             continue;
         }
 
-        if trimmed == "<% end %>" {
+        if is_erb_end(trimmed) || trimmed.starts_with("<%#") {
             index += 1;
             continue;
         }
@@ -473,7 +601,7 @@ fn expand_lines(
         }
 
         if trimmed.starts_with("<%") {
-            if trimmed.starts_with("<%= ") {
+            if trimmed.starts_with("<%=") {
                 match replace_erbs(line, target_name, locals) {
                     Ok(expanded) => {
                         source.push_str(&expanded);
@@ -493,6 +621,15 @@ fn expand_lines(
                         },
                     )),
                 }
+            } else {
+                diagnostics.push(diagnostic(
+                    "unsupported ERB control expression",
+                    SourceLocation {
+                        path: path.to_path_buf(),
+                        line: index + 1,
+                        column: line.len() - trimmed.len() + 1,
+                    },
+                ));
             }
             index += 1;
             continue;
@@ -1131,6 +1268,61 @@ fn storage_size(item: &ItemDefinition) -> usize {
     }
 }
 
+fn expand_macro_append(
+    packet: &mut PacketDefinition,
+    macro_append: MacroAppend,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let items: Vec<(usize, ItemDefinition)> = packet
+        .items
+        .iter()
+        .enumerate()
+        .skip(macro_append.item_start)
+        .filter(|(_, item)| {
+            item.source_statements
+                .first()
+                .is_some_and(|statement| statement.keyword.contains("APPEND"))
+        })
+        .map(|(index, item)| (index, item.clone()))
+        .collect();
+    if items.is_empty() {
+        diagnostics.push(diagnostic(
+            "No items appended in MACRO_APPEND list",
+            macro_append.location,
+        ));
+        return;
+    }
+
+    let first_index = macro_append.indices[0];
+    for (item_index, item) in &items {
+        packet.items[*item_index].name =
+            format_macro_name(&macro_append.format, &item.name, first_index);
+    }
+    for index in macro_append.indices.into_iter().skip(1) {
+        for (_, original) in &items {
+            let mut item = original.clone();
+            item.name = format_macro_name(&macro_append.format, &original.name, index);
+            let Ok(bit_offset) = i64::try_from(packet.length_bits) else {
+                diagnostics.push(diagnostic(
+                    "packet length exceeds the supported range during macro expansion",
+                    macro_append.location,
+                ));
+                return;
+            };
+            item.bit_offset = bit_offset;
+            let Some(length_bits) = packet.length_bits.checked_add(storage_size(&item)) else {
+                diagnostics.push(diagnostic(
+                    "packet length overflow during macro expansion",
+                    macro_append.location,
+                ));
+                return;
+            };
+            packet.length_bits = length_bits;
+            packet.items.push(item);
+        }
+    }
+}
+
 fn is_modifier(keyword: &str) -> bool {
     matches!(
         keyword,
@@ -1456,9 +1648,99 @@ fn parse_packet_document(
     let mut packet_keys = HashSet::new();
     let mut selected_packet: Option<(String, String)> = None;
     let mut selected_item: Option<String> = None;
+    let mut macro_append: Option<MacroAppend> = None;
 
     for statement in document.statements {
         match statement.keyword.as_str() {
+            "MACRO_APPEND_START" => {
+                if let Some(previous) = macro_append.take() {
+                    result.diagnostics.push(diagnostic(
+                        "MACRO_APPEND_START cannot be nested",
+                        previous.location,
+                    ));
+                }
+                if statement.arguments.len() < 2 || statement.arguments.len() > 3 {
+                    result.diagnostics.push(diagnostic(
+                        "MACRO_APPEND_START requires first index, last index, and optional name format",
+                        statement.location,
+                    ));
+                    continue;
+                }
+                let first = match parse_offset(&statement.arguments[0], &statement.location) {
+                    Ok(value) => value,
+                    Err(value) => {
+                        result.diagnostics.push(value);
+                        continue;
+                    }
+                };
+                let last = match parse_offset(&statement.arguments[1], &statement.location) {
+                    Ok(value) => value,
+                    Err(value) => {
+                        result.diagnostics.push(value);
+                        continue;
+                    }
+                };
+                let Some(indices) = macro_indices(first, last) else {
+                    result.diagnostics.push(diagnostic(
+                        "MACRO_APPEND range exceeds the supported size",
+                        statement.location,
+                    ));
+                    continue;
+                };
+                let name_format = statement
+                    .arguments
+                    .get(2)
+                    .map(String::as_str)
+                    .unwrap_or("%s%d");
+                let Some(format) = parse_macro_format(name_format) else {
+                    result.diagnostics.push(diagnostic(
+                        "MACRO_APPEND name format must contain one %s and one %d specifier",
+                        statement.location,
+                    ));
+                    continue;
+                };
+                let Some(packet) = result.packets.last_mut() else {
+                    result.diagnostics.push(diagnostic(
+                        "MACRO_APPEND_START has no current packet",
+                        statement.location,
+                    ));
+                    continue;
+                };
+                packet.source_statements.push(statement.clone());
+                macro_append = Some(MacroAppend {
+                    indices,
+                    format,
+                    item_start: packet.items.len(),
+                    location: statement.location,
+                });
+                continue;
+            }
+            "MACRO_APPEND_END" => {
+                if !statement.arguments.is_empty() {
+                    result.diagnostics.push(diagnostic(
+                        "MACRO_APPEND_END does not accept parameters",
+                        statement.location,
+                    ));
+                    continue;
+                }
+                let Some(active_macro) = macro_append.take() else {
+                    result.diagnostics.push(diagnostic(
+                        "MACRO_APPEND_END has no preceding MACRO_APPEND_START",
+                        statement.location,
+                    ));
+                    continue;
+                };
+                if let Some(packet) = result.packets.last_mut() {
+                    packet.source_statements.push(statement);
+                    expand_macro_append(packet, active_macro, &mut result.diagnostics);
+                } else {
+                    result.diagnostics.push(diagnostic(
+                        "MACRO_APPEND_END has no current packet",
+                        active_macro.location,
+                    ));
+                }
+                continue;
+            }
             "SELECT_TELEMETRY" | "SELECT_COMMAND" => {
                 if statement.arguments.len() != 2 {
                     result.diagnostics.push(diagnostic(
@@ -1569,6 +1851,12 @@ fn parse_packet_document(
 
         match statement.keyword.as_str() {
             "COMMAND" | "TELEMETRY" => {
+                if let Some(active_macro) = macro_append.take() {
+                    result.diagnostics.push(diagnostic(
+                        "packet ended before MACRO_APPEND_END",
+                        active_macro.location,
+                    ));
+                }
                 selected_packet = None;
                 selected_item = None;
                 let kind = if statement.keyword == "COMMAND" {
@@ -1736,6 +2024,13 @@ fn parse_packet_document(
                 statement.location,
             )),
         }
+    }
+
+    if let Some(active_macro) = macro_append {
+        result.diagnostics.push(diagnostic(
+            "file ended before MACRO_APPEND_END",
+            active_macro.location,
+        ));
     }
 
     for packet in &mut result.packets {
@@ -2174,6 +2469,75 @@ mod tests {
         assert!(result.diagnostics[0]
             .message
             .contains("PROCESSOR requires a name and class"));
+    }
+
+    #[test]
+    fn reports_unsupported_erb_control_lines_instead_of_skipping_them() {
+        let result = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             <% if @target_name == 'INST' %>\n\
+             APPEND_ITEM VALUE 8 UINT \"Value\"\n\
+             <% end %>\n",
+        );
+        assert_eq!(result.diagnostics.len(), 1);
+        assert_eq!(result.diagnostics[0].location.line, 2);
+        assert!(result.diagnostics[0]
+            .message
+            .contains("unsupported ERB control expression"));
+    }
+
+    #[test]
+    fn accepts_partial_renders_without_locals() {
+        let render = parse_render("<% render \"_common.txt\" %>")
+            .expect("render expressions without locals should parse");
+        assert_eq!(render.0, "_common.txt");
+        assert!(render.1.is_empty());
+    }
+
+    #[test]
+    fn expands_legacy_macro_appends_with_custom_name_format() {
+        let result = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STARS BIG_ENDIAN \"Star values\"\n\
+             MACRO_APPEND_START 1 2 \"%02d_%s\"\n\
+             APPEND_ITEM STAR 8 UINT \"Star value\"\n\
+             APPEND_ITEM TEMP 8 UINT \"Star temperature\"\n\
+             MACRO_APPEND_END\n",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        let packet = &result.packets[0];
+        assert_eq!(
+            packet
+                .items
+                .iter()
+                .map(|item| item.name.as_str())
+                .collect::<Vec<_>>(),
+            ["01_STAR", "01_TEMP", "02_STAR", "02_TEMP"]
+        );
+        assert_eq!(
+            packet
+                .items
+                .iter()
+                .map(|item| item.bit_offset)
+                .collect::<Vec<_>>(),
+            [0, 8, 16, 24]
+        );
+        assert_eq!(packet.length_bits, 32);
+    }
+
+    #[test]
+    fn diagnoses_unbalanced_legacy_macro_blocks() {
+        let result = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STARS BIG_ENDIAN \"Star values\"\n\
+             MACRO_APPEND_END\n",
+        );
+        assert_eq!(result.diagnostics.len(), 1);
+        assert_eq!(result.diagnostics[0].location.line, 2);
+        assert!(result.diagnostics[0]
+            .message
+            .contains("no preceding MACRO_APPEND_START"));
     }
 
     #[test]
