@@ -34,10 +34,10 @@ and selected packet/item metadata are checked against Ruby-generated records.
 The packet-model snapshots cover both fixtures, comparing packet membership,
 descriptions, byte order, lengths, and item layout, identifiers, required flags,
 defaults, numeric and symbolic bounds, states, units, formats, and effective
-read/write conversions, limits sets and processors. Limits comparisons cover
+read/write conversions, limits sets, responses and processors. Limits comparisons cover
 configured values and effective enable/persistence settings; processor
-arguments use Ruby's `to_config` output. Limits responses, limits groups,
-custom processor state and runtime behavior are not yet compared. Separate
+and response arguments use Ruby's `to_config` output. Limits groups,
+arbitrary custom class state and runtime behavior are not yet compared. Separate
 Ruby-backed conversion cases cover segmented
 and generic conversions and replacement order; named conversion arguments
 come from Ruby's `to_config` output. Conversion execution is not tested.

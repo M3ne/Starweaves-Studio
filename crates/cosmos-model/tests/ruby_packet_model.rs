@@ -55,6 +55,17 @@ fn limits_snapshot(item: &ItemDefinition) -> Value {
     })
 }
 
+fn limits_response_snapshot(item: &ItemDefinition) -> Value {
+    item.limits_response
+        .as_ref()
+        .map_or(Value::Null, |response| {
+            json!({
+                "class": class_name(&response.class_name),
+                "arguments": response.arguments,
+            })
+        })
+}
+
 fn processors_snapshot(processors: &[ProcessorDefinition]) -> Value {
     let mut result = BTreeMap::new();
     for processor in processors {
@@ -344,6 +355,7 @@ fn packet_models_match_ruby_snapshot_fields() {
                     "format_string",
                     "conversions",
                     "limits",
+                    "limits_response",
                 ] {
                     assert!(
                         item.get(field).is_some(),
@@ -389,6 +401,13 @@ fn packet_models_match_ruby_snapshot_fields() {
                     differences.push(format!(
                         "{fixture} {key:?} {} limits: Ruby {} Rust {limits}",
                         item.name, reference["limits"]
+                    ));
+                }
+                let response = limits_response_snapshot(item);
+                if reference["limits_response"] != response {
+                    differences.push(format!(
+                        "{fixture} {key:?} {} limits response: Ruby {} Rust {response}",
+                        item.name, reference["limits_response"]
                     ));
                 }
                 for (field, value) in [
@@ -556,6 +575,42 @@ fn limits_and_processors_match_ruby_cases() {
             cases["processors"],
             "{fixture}"
         );
+    }
+}
+
+#[test]
+fn limits_response_cases_match_ruby_snapshot() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let source = fs::read_to_string(root.join("phase0/limits-responses.txt")).unwrap();
+    let parsed = parse_packet_file("limits-responses.txt", &source);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let items = &parsed.packets[0].items;
+    for fixture in ["demo", "install"] {
+        let golden: Value = serde_json::from_str(
+            &fs::read_to_string(
+                root.join("corpus/golden")
+                    .join(format!("packet_model_{fixture}.jsonl")),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let cases = golden["limits_response_cases"]
+            .as_array()
+            .expect("limits response cases");
+        assert_eq!(cases.len(), 3);
+        assert_eq!(cases.len(), items.len());
+        for expected in cases {
+            let name = expected["name"].as_str().expect("item name");
+            let item = items
+                .iter()
+                .find(|item| item.name == name)
+                .expect("case item");
+            assert_eq!(
+                limits_response_snapshot(item),
+                expected["limits_response"],
+                "{fixture} {name}"
+            );
+        }
     }
 }
 

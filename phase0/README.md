@@ -33,6 +33,9 @@ unmodified source. Named conversion arguments use Ruby's `to_config` output.
 The `phase0/limits-processors.txt` cases compare limits set replacement,
 enabled state, persistence, threshold values and processor replacement and
 arguments, without executing limits or processors.
+The `phase0/limits-responses.txt` cases compare response classes, arguments
+and replacement using Ruby's `to_config`; arbitrary response state and runtime
+execution are not compared.
 
 The generated packet log uses hostname `phase0` and fixed packet timestamps,
 so the binary fixture and SHA-256 can be reproduced.

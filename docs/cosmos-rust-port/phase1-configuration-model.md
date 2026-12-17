@@ -30,7 +30,10 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   `load_project_model` loads the project, applies supported overrides and
   builds target and packet models.
 - Models retain item layout, types, descriptions, constraints, states,
-  limits, conversions, processors, metadata and source statements. Array
+  limits and response declarations, conversions, processors, metadata and
+  source statements. Limits responses retain the class filename, arguments,
+  and source location; the loader does not instantiate or execute Ruby classes.
+  Array
   `array_size_bits` preserves the signed source size; `array_length` is an
   element count only for positive fixed-size arrays. Default-value quote
   information distinguishes literal text from an unquoted binary hex value.
@@ -83,6 +86,12 @@ compared with Ruby's `to_config` output, including projected defaults for the
 fixture's statistics and watermark processors. Limits and processors are not
 executed by the Rust model.
 
+Limits response classes and arguments are also compared with Ruby snapshots.
+Separate cases cover responses without limits, quoted arguments and replacement.
+Arguments are compared with the response class's `to_config` output, which may
+not preserve arbitrary custom constructor state. Class loading, response
+execution, and custom Ruby class validation are not implemented.
+
 Numeric constraint resolution supports Ruby's named integer and float
 constants and `MIN`/`MAX` for supported item widths. Integer comparisons are
 exact within the model's `i128` range; unsupported widths produce diagnostics.
@@ -92,8 +101,8 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Extend baseline comparisons to limits responses, limits groups, custom
-   processors and other model fields. Extend conversion coverage to custom
+1. Extend baseline comparisons to limits groups, custom response and processor
+   classes, and other model fields. Extend conversion coverage to custom
    classes and generic conversion overrides. Differentially validate limits
    declaration rules and diagnostics, including threshold ordering.
 2. Expand malformed-input and unknown-keyword differential tests, including

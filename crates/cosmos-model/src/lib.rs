@@ -62,6 +62,7 @@ pub struct ItemDefinition {
     pub source_statements: Vec<cosmos_config::ConfigStatement>,
     pub states: Vec<StateDefinition>,
     pub limits: Vec<LimitSetDefinition>,
+    pub limits_response: Option<LimitsResponseDefinition>,
     pub conversions: Vec<ConversionDefinition>,
     pub generic_conversions: Vec<cosmos_config::RawConfigBlock>,
     pub metadata: HashMap<String, Vec<String>>,
@@ -102,6 +103,13 @@ pub struct LimitSetDefinition {
     pub persistence: String,
     pub enabled: String,
     pub thresholds: Vec<String>,
+    pub location: SourceLocation,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LimitsResponseDefinition {
+    pub class_name: String,
+    pub arguments: Vec<String>,
     pub location: SourceLocation,
 }
 
@@ -832,6 +840,7 @@ fn parse_fixed_item(
         source_statements: vec![statement.clone()],
         states: Vec::new(),
         limits: Vec::new(),
+        limits_response: None,
         conversions: Vec::new(),
         generic_conversions: Vec::new(),
         metadata: HashMap::new(),
@@ -931,6 +940,7 @@ fn parse_append_item(
         source_statements: vec![statement.clone()],
         states: Vec::new(),
         limits: Vec::new(),
+        limits_response: None,
         conversions: Vec::new(),
         generic_conversions: Vec::new(),
         metadata: HashMap::new(),
@@ -1075,6 +1085,26 @@ fn parse_item_metadata(
                     persistence: statement.arguments[1].clone(),
                     enabled,
                     thresholds: thresholds.to_vec(),
+                    location: statement.location.clone(),
+                });
+            }
+            "LIMITS_RESPONSE" => {
+                if packet_kind != PacketKind::Telemetry {
+                    diagnostics.push(invalid(
+                        "LIMITS_RESPONSE only applies to telemetry items".to_string(),
+                    ));
+                    continue;
+                }
+                let Some(class_name) = statement.arguments.first().filter(|name| !name.is_empty())
+                else {
+                    diagnostics.push(invalid(
+                        "LIMITS_RESPONSE requires a response class".to_string(),
+                    ));
+                    continue;
+                };
+                item.limits_response = Some(LimitsResponseDefinition {
+                    class_name: class_name.clone(),
+                    arguments: statement.arguments.iter().skip(1).cloned().collect(),
                     location: statement.location.clone(),
                 });
             }
@@ -1814,6 +1844,7 @@ fn add_reserved_telemetry_items(packet: &mut PacketDefinition) {
             source_statements: Vec::new(),
             states: Vec::new(),
             limits: Vec::new(),
+            limits_response: None,
             conversions: vec![ConversionDefinition::NamedRead {
                 name: conversion.to_string(),
                 arguments: Vec::new(),
@@ -2260,6 +2291,18 @@ fn parse_packet_document(
                 set_processor(packet, &statement);
             }
             "ALLOW_SHORT" | "HAZARDOUS" | "DISABLED" | "DISABLE_MESSAGES" | "HIDDEN" | "META" => {}
+            "LIMITS_RESPONSE"
+                if result
+                    .packets
+                    .last()
+                    .and_then(|packet| packet.items.last())
+                    .is_none() =>
+            {
+                result.diagnostics.push(diagnostic(
+                    "LIMITS_RESPONSE has no current item",
+                    statement.location,
+                ));
+            }
             "ITEM" | "PARAMETER" | "ID_ITEM" | "ID_PARAMETER" | "ARRAY_ITEM"
             | "ARRAY_PARAMETER" => {
                 let Some(packet) = result.packets.last_mut() else {
@@ -2601,6 +2644,11 @@ fn apply_packet_overrides(
                             override_entry.statement.location,
                         ));
                     }
+                } else if override_entry.statement.keyword == "LIMITS_RESPONSE" {
+                    diagnostics.push(diagnostic(
+                        "LIMITS_RESPONSE has no current item",
+                        override_entry.statement.location,
+                    ));
                 } else {
                     packet.source_statements.push(override_entry.statement);
                 }
@@ -2612,6 +2660,7 @@ fn apply_packet_overrides(
             if item.origin != ModelOrigin::ReservedTelemetryItem {
                 item.states.clear();
                 item.limits.clear();
+                item.limits_response = None;
                 item.conversions.clear();
                 item.units = None;
                 item.format_string = None;
@@ -2857,6 +2906,85 @@ mod tests {
         assert!(result.diagnostics[0]
             .message
             .contains("PROCESSOR requires a name and class"));
+    }
+
+    #[test]
+    fn limits_response_override_preserves_arguments_and_location() {
+        let mut base = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             APPEND_ITEM TEMP 8 UINT \"Temperature\"\n\
+             LIMITS_RESPONSE old_response.rb old\n",
+        );
+        let overrides = parse_packet_file(
+            "override.txt",
+            "SELECT_TELEMETRY INST STATUS\n\
+             SELECT_ITEM TEMP\n\
+             LIMITS_RESPONSE new_response.rb \"high alarm\" 7\n",
+        );
+        assert!(
+            overrides.diagnostics.is_empty(),
+            "{:?}",
+            overrides.diagnostics
+        );
+        apply_packet_overrides(
+            &mut base.packets,
+            overrides.overrides,
+            &mut base.diagnostics,
+        );
+        assert!(base.diagnostics.is_empty(), "{:?}", base.diagnostics);
+        let response = base.packets[0].items[0].limits_response.as_ref().unwrap();
+        assert_eq!(response.class_name, "new_response.rb");
+        assert_eq!(response.arguments, ["high alarm", "7"]);
+        assert_eq!(response.location.path, Path::new("override.txt"));
+        assert_eq!(response.location.line, 3);
+    }
+
+    #[test]
+    fn rejects_invalid_limits_response_context_and_missing_class() {
+        let result = parse_packet_file(
+            "invalid.txt",
+            "LIMITS_RESPONSE example.rb\n\
+             TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             APPEND_ITEM TEMP 8 UINT \"Temperature\"\n\
+             LIMITS_RESPONSE\n\
+             COMMAND INST SET BIG_ENDIAN \"Set\"\n\
+             PARAMETER VALUE 0 8 UINT 0 10 5 \"Value\"\n\
+             LIMITS_RESPONSE example.rb\n",
+        );
+        assert_eq!(result.diagnostics.len(), 3, "{:?}", result.diagnostics);
+        for (line, message) in [
+            (1, "no current item"),
+            (4, "requires a response class"),
+            (7, "only applies to telemetry"),
+        ] {
+            assert!(
+                result.diagnostics.iter().any(|diagnostic| {
+                    diagnostic.location.line == line && diagnostic.message.contains(message)
+                }),
+                "missing diagnostic for line {line}: {:?}",
+                result.diagnostics
+            );
+        }
+
+        let mut base = parse_packet_file(
+            "telemetry.txt",
+            "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
+             APPEND_ITEM TEMP 8 UINT \"Temperature\"\n",
+        );
+        let overrides = parse_packet_file(
+            "override.txt",
+            "SELECT_TELEMETRY INST STATUS\n\
+             LIMITS_RESPONSE example.rb\n",
+        );
+        apply_packet_overrides(
+            &mut base.packets,
+            overrides.overrides,
+            &mut base.diagnostics,
+        );
+        assert_eq!(base.diagnostics.len(), 1, "{:?}", base.diagnostics);
+        assert!(base.diagnostics[0].message.contains("no current item"));
+        assert_eq!(base.diagnostics[0].location.line, 2);
     }
 
     #[test]

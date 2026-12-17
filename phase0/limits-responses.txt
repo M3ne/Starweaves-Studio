@@ -1,0 +1,8 @@
+TELEMETRY INST RESPONSES BIG_ENDIAN "Limits response cases"
+  APPEND_ITEM FIRST 16 UINT "Response without limits"
+    LIMITS_RESPONSE phase0_limits_response.rb "alert high" 7
+  APPEND_ITEM SECOND 16 UINT "Replaced response"
+    LIMITS DEFAULT 1 ENABLED 0 1 4 5
+    LIMITS_RESPONSE phase0_limits_response.rb old 1
+    LIMITS_RESPONSE phase0_default_limits_response.rb
+  APPEND_ITEM THIRD 16 UINT "No response"

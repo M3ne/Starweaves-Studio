@@ -62,6 +62,28 @@ def snapshot_limits(item)
     "persistence" => limits.persistence_setting }
 end
 
+def snapshot_limits_response(item)
+  response = item.limits && item.limits.response
+  return nil unless response
+
+  config = Shellwords.split(response.to_config)
+  raise "Unexpected limits response config: #{config.inspect}" unless config[0] == "LIMITS_RESPONSE" && config[1]
+  { "class" => response.class.name.split("::").last, "arguments" => config[2..-1] }
+end
+
+class Phase0LimitsResponse < Cosmos::LimitsResponse
+  def initialize(*arguments)
+    @arguments = arguments
+  end
+
+  def to_config
+    "LIMITS_RESPONSE phase0_limits_response.rb #{@arguments.map { |arg| Shellwords.escape(arg) }.join(' ')}"
+  end
+end
+
+class Phase0DefaultLimitsResponse < Cosmos::LimitsResponse
+end
+
 def snapshot_processors(packet)
   packet.processors.values.map do |processor|
     config = Shellwords.split(processor.to_config)
@@ -86,6 +108,12 @@ limits_processor_cases = {
   },
   "processors" => snapshot_processors(limit_packet)
 }
+
+response_cases = Cosmos::PacketConfig.new
+response_cases.process_file(File.join(__dir__, "limits-responses.txt"), "INST")
+limits_response_cases = response_cases.telemetry.fetch("INST").fetch("RESPONSES").sorted_items.reject { |item| item.bit_size == 0 }.map do |item|
+  { "name" => item.name, "limits_response" => snapshot_limits_response(item) }
+end
 
 packets = []
 { "COMMAND" => Cosmos::System.commands, "TELEMETRY" => Cosmos::System.telemetry }.each do |kind, collection|
@@ -117,7 +145,8 @@ packets = []
             "units_full" => item.units_full,
             "format_string" => item.format_string,
             "conversions" => snapshot_conversions(item),
-            "limits" => snapshot_limits(item)
+            "limits" => snapshot_limits(item),
+            "limits_response" => snapshot_limits_response(item)
           }
         end
       }
@@ -126,4 +155,4 @@ packets = []
 end
 
 puts JSON.generate("fixture" => fixture, "packets" => packets, "conversion_cases" => conversion_cases,
-                   "limits_processor_cases" => limits_processor_cases)
+                   "limits_processor_cases" => limits_processor_cases, "limits_response_cases" => limits_response_cases)
