@@ -950,7 +950,7 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
         .iter()
         .any(|entry| entry.path == tool && entry.target.as_deref() == Some("SYSTEM")));
 
-    fs::write(&xtce, "<SpaceSystem/>").unwrap();
+    fs::write(&xtce, include_str!("../../../phase0/xtce-basic.xtce")).unwrap();
     let unsupported = load_project_model(&root);
     let diagnostic = unsupported
         .diagnostics
@@ -1065,4 +1065,53 @@ fn item_modifiers_without_an_item_report_their_locations() {
     }
     assert_eq!(result.diagnostics.len(), 3);
     assert!(result.packets[0].items[0].units.is_some());
+}
+
+#[test]
+fn limits_groups_are_loaded_from_selected_mixed_and_nested_packet_files() {
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "starweaves-group-files-{}-{nonce}",
+        std::process::id()
+    ));
+    let system = root.join("system").join("system.txt");
+    let target = root.join("targets").join("INST").join("target.txt");
+    let folder = target.parent().unwrap().join("cmd_tlm");
+    let first = folder.join("first.txt");
+    let second = folder.join("nested").join("second.txt");
+    let partial = second.with_file_name("_groups.txt");
+    let ignored = folder.join("ignored.txt");
+    let meta = root
+        .join("targets")
+        .join("SYSTEM")
+        .join("cmd_tlm")
+        .join("meta.txt");
+    for (path, source) in [
+        (&system, "DECLARE_TARGET INST\n"),
+        (&target, "TELEMETRY first.txt\nCOMMANDS nested/second.txt\n"),
+        (&first, "TELEMETRY INST STATUS BIG_ENDIAN\n  APPEND_ITEM VALUE 8 UINT\nLIMITS_GROUP MIXED\n  LIMITS_GROUP_ITEM INST STATUS VALUE\n"),
+        (&second, "LIMITS_GROUP_ITEM INST STATUS VALUE\nLIMITS_GROUP mixed\n<%= render \"_groups.txt\" %>\n"),
+        (&partial, "  LIMITS_GROUP_ITEM INST STATUS VALUE\n"),
+        (&ignored, "LIMITS_GROUP IGNORED\n"),
+        (&meta, "TELEMETRY SYSTEM META BIG_ENDIAN\n  APPEND_ID_ITEM PKTID 8 UINT 1\n  APPEND_ITEM CONFIG 256 STRING\n  APPEND_ITEM COSMOS_VERSION 240 STRING\n  APPEND_ITEM USER_VERSION 240 STRING\n  APPEND_ITEM RUBY_VERSION 240 STRING\n"),
+    ] {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+    let loaded = load_project_model(&root);
+    fs::remove_dir_all(&root).expect("remove isolated project");
+    assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+    let project = loaded.project.unwrap();
+    assert_eq!(project.limits_groups.len(), 1);
+    let group = &project.limits_groups[0];
+    assert_eq!(group.name, "MIXED");
+    assert_eq!(group.location.path, first);
+    assert_eq!(group.items.len(), 3);
+    assert_eq!(group.items[0].location.path, first);
+    assert_eq!(group.items[1].location.path, second);
+    assert_eq!(group.items[2].location.path, partial);
+    assert!(group.items.iter().all(|item| item.item == "VALUE"));
 }

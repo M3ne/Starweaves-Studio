@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="TEMP_TYPE" shortDescription="Temperature">
+        <IntegerDataEncoding sizeInBits="16" encoding="unsigned"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="TEMP" parameterTypeRef="TEMP_TYPE"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="STATUS" shortDescription="Status packet">
+        <EntryList>
+          <ParameterRefEntry parameterRef="TEMP"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

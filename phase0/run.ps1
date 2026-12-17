@@ -55,12 +55,38 @@ try {
         throw "Could not generate packet diagnostic cases"
     }
     $diagnosticCases = $diagnosticSnapshot | ConvertFrom-Json
-    if (@($diagnosticCases).Count -ne 8) {
+    if (@($diagnosticCases).Count -ne 11) {
         throw "Invalid packet diagnostic cases"
     }
     [System.IO.File]::WriteAllText(
         (Join-Path $goldenOutput "packet_diagnostic_cases.json"),
         (($diagnosticSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $groupSnapshot = docker run --rm --entrypoint ruby $image /phase0/limits-group-files.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate cross-file limits group cases"
+    }
+    $groupCases = $groupSnapshot | ConvertFrom-Json
+    if (@($groupCases.sources).Count -ne 2 -or $null -eq $groupCases.groups) {
+        throw "Invalid cross-file limits group cases"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "limits_group_files.json"),
+        (($groupSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-basic.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE reference"
+    }
+    $xtceCase = $xtceSnapshot | ConvertFrom-Json
+    if ($xtceCase.target -ne "INST" -or $xtceCase.name -ne "STATUS" -or @($xtceCase.items).Count -ne 1) {
+        throw "Invalid XTCE reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_basic.json"),
+        (($xtceSnapshot -join "`n") + "`n"),
         (New-Object System.Text.UTF8Encoding($false))
     )
 }

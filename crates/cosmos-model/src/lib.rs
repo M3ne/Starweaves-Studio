@@ -187,6 +187,7 @@ pub struct PacketDefinition {
 pub struct PacketParseResult {
     pub packets: Vec<PacketDefinition>,
     pub overrides: Vec<PacketOverride>,
+    pub limits_group_statements: Vec<cosmos_config::ConfigStatement>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -1816,6 +1817,7 @@ pub fn parse_packet_file_resolved(
     let mut result = PacketParseResult {
         packets: Vec::new(),
         overrides: Vec::new(),
+        limits_group_statements: Vec::new(),
         diagnostics: expansion.diagnostics,
     };
     result.diagnostics.append(&mut document.diagnostics);
@@ -1925,7 +1927,7 @@ fn discover_packet_files(
                 Some("txt") => !path
                     .file_name()
                     .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.starts_with('_') || name == "limits_groups.txt"),
+                    .is_some_and(|name| name.starts_with('_')),
                 Some("xtce") => true,
                 _ => false,
             }
@@ -1948,8 +1950,14 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
     let mut target_models = HashMap::new();
     let mut all_packets = Vec::new();
     let mut all_overrides = Vec::new();
+    let mut group_statements = Vec::new();
 
-    for (name, target) in &config.targets {
+    let mut targets: Vec<_> = config.targets.iter().collect();
+    targets.sort_by(|(left, _), (right, _)| {
+        (left.as_str() == "SYSTEM", left.as_str())
+            .cmp(&(right.as_str() == "SYSTEM", right.as_str()))
+    });
+    for (name, target) in targets {
         let source_target = config
             .system
             .targets
@@ -1962,15 +1970,15 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
 
         packet_files.extend(
             target
-                .command_files
+                .statements
                 .iter()
-                .map(|file| cmd_tlm_directory.join(file)),
-        );
-        packet_files.extend(
-            target
-                .telemetry_files
-                .iter()
-                .map(|file| cmd_tlm_directory.join(file)),
+                .filter(|statement| matches!(statement.keyword.as_str(), "COMMANDS" | "TELEMETRY"))
+                .flat_map(|statement| {
+                    statement
+                        .arguments
+                        .iter()
+                        .map(|file| cmd_tlm_directory.join(file))
+                }),
         );
 
         if packet_files.is_empty() {
@@ -2026,6 +2034,7 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
                     diagnostics.extend(result.diagnostics);
                     target_packets.extend(result.packets);
                     target_overrides.extend(result.overrides);
+                    group_statements.extend(result.limits_group_statements);
                 }
                 Err(exception) => diagnostics.push(diagnostic(
                     format!(
@@ -2075,7 +2084,8 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
             .collect();
     }
 
-    let limits_groups = load_limits_groups(&config, &all_packets, &mut diagnostics);
+    let limits_groups = collect_limits_groups(group_statements, &mut diagnostics);
+    validate_limits_groups(&limits_groups, &all_packets, &mut diagnostics);
 
     ProjectModelLoad {
         project: Some(ProjectModel {
@@ -2330,45 +2340,6 @@ fn setup_system_meta(
     packets.push(command);
 }
 
-fn load_limits_groups(
-    config: &ProjectConfig,
-    packets: &[PacketDefinition],
-    diagnostics: &mut Vec<Diagnostic>,
-) -> Vec<LimitsGroup> {
-    let Some(system_target) = config.targets.get("SYSTEM") else {
-        return Vec::new();
-    };
-    let path = system_target
-        .directory
-        .join("cmd_tlm")
-        .join("limits_groups.txt");
-    if !path.is_file() {
-        return Vec::new();
-    }
-
-    let source = match fs::read_to_string(&path) {
-        Ok(source) => source,
-        Err(exception) => {
-            diagnostics.push(diagnostic(
-                format!(
-                    "cannot read limits groups '{}': {exception}",
-                    path.display()
-                ),
-                SourceLocation {
-                    path,
-                    line: 1,
-                    column: 1,
-                },
-            ));
-            return Vec::new();
-        }
-    };
-
-    let groups = parse_limits_groups(&path, &source, diagnostics);
-    validate_limits_groups(&groups, packets, diagnostics);
-    groups
-}
-
 fn validate_limits_groups(
     groups: &[LimitsGroup],
     packets: &[PacketDefinition],
@@ -2398,6 +2369,7 @@ fn validate_limits_groups(
     }
 }
 
+#[cfg(test)]
 fn parse_limits_groups(
     path: &Path,
     source: &str,
@@ -2405,9 +2377,16 @@ fn parse_limits_groups(
 ) -> Vec<LimitsGroup> {
     let document = parse_document(path, source);
     diagnostics.extend(document.diagnostics);
+    collect_limits_groups(document.statements, diagnostics)
+}
+
+fn collect_limits_groups(
+    statements: Vec<cosmos_config::ConfigStatement>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<LimitsGroup> {
     let mut groups: Vec<LimitsGroup> = Vec::new();
     let mut current_group = None;
-    for statement in document.statements {
+    for statement in statements {
         match statement.keyword.as_str() {
             "LIMITS_GROUP" if statement.arguments.len() == 1 => {
                 let name = statement.arguments[0].to_uppercase();
@@ -2464,6 +2443,10 @@ fn parse_packet_document(
 
     for statement in document.statements {
         match statement.keyword.as_str() {
+            "LIMITS_GROUP" | "LIMITS_GROUP_ITEM" => {
+                result.limits_group_statements.push(statement);
+                continue;
+            }
             "MACRO_APPEND_START" => {
                 if macro_append.take().is_some() {
                     result.diagnostics.push(diagnostic(
@@ -2966,16 +2949,13 @@ fn parse_packet_document(
         }
     }
 
-    for packet in &result.packets {
+    for packet in &mut result.packets {
         let mut item_names = HashSet::new();
-        for item in &packet.items {
-            if !item_names.insert(item.name.as_str()) {
-                result.diagnostics.push(diagnostic(
-                    format!("duplicate item '{}' in packet '{}'", item.name, packet.name),
-                    item.location.clone(),
-                ));
-            }
-        }
+        packet.items.reverse();
+        packet
+            .items
+            .retain(|item| item_names.insert(item.name.to_uppercase()));
+        packet.items.reverse();
     }
 
     result
@@ -3193,6 +3173,37 @@ mod tests {
             [2, 6, 7]
         );
         assert_eq!(merged.location.path, path);
+    }
+
+    #[test]
+    fn limits_groups_across_packet_files_match_ruby() {
+        let reference: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../corpus/golden/limits_group_files.json"
+        ))
+        .unwrap();
+        let mut statements = Vec::new();
+        for source in reference["sources"].as_array().unwrap() {
+            let parsed = parse_packet_file("group-file.txt", source.as_str().unwrap());
+            assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+            statements.extend(parsed.limits_group_statements);
+        }
+        let mut diagnostics = Vec::new();
+        let groups = collect_limits_groups(statements, &mut diagnostics);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let actual: BTreeMap<_, _> = groups
+            .iter()
+            .map(|group| {
+                (
+                    &group.name,
+                    group
+                        .items
+                        .iter()
+                        .map(|item| [&item.target, &item.packet, &item.item])
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        assert_eq!(serde_json::json!(actual), reference["groups"]);
     }
 
     #[test]
@@ -3923,7 +3934,7 @@ mod tests {
             "../../../corpus/golden/packet_diagnostic_cases.json"
         ))
         .expect("Ruby packet diagnostic cases");
-        assert_eq!(cases.len(), 8);
+        assert_eq!(cases.len(), 11);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let source = case["source"].as_str().unwrap();
@@ -3933,12 +3944,24 @@ mod tests {
                 parsed.overrides,
                 &mut parsed.diagnostics,
             );
-            if name == "duplicate_item" {
+            if name.starts_with("duplicate_") {
                 assert!(case["error"].is_null());
-                assert!(parsed
-                    .diagnostics
-                    .iter()
-                    .any(|entry| entry.message.contains("duplicate item")));
+                assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+                let packet = &parsed.packets[0];
+                let mut items: Vec<_> = packet.items.iter().collect();
+                items.sort_by_key(|item| item.bit_offset);
+                let snapshot = serde_json::json!({
+                    "length_bits": packet.length_bits,
+                    "items": items.iter().map(|item| serde_json::json!({
+                        "name": item.name.to_uppercase(),
+                        "bit_offset": item.bit_offset,
+                        "bit_size": item.bit_size,
+                        "description": item.description,
+                        "units": item.units.as_ref().map(|units| &units.abbreviation),
+                        "units_full": item.units.as_ref().map(|units| &units.name),
+                    })).collect::<Vec<_>>(),
+                });
+                assert_eq!(snapshot, case["packet"], "{name}");
                 continue;
             }
             assert_eq!(
@@ -3979,17 +4002,17 @@ mod tests {
     }
 
     #[test]
-    fn reports_duplicate_item() {
+    fn duplicate_items_replace_the_earlier_definition() {
         let result = parse_packet_file(
             "telemetry.txt",
             "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
              APPEND_ITEM VALUE 8 UINT \"First\"\n\
              APPEND_ITEM VALUE 8 UINT \"Second\"\n",
         );
-        assert!(result
-            .diagnostics
-            .iter()
-            .any(|diagnostic| { diagnostic.message.contains("duplicate item") }));
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.packets[0].items.len(), 1);
+        assert_eq!(result.packets[0].items[0].bit_offset, 8);
+        assert_eq!(result.packets[0].length_bits, 16);
     }
 
     #[test]

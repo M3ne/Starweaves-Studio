@@ -28,4 +28,6 @@
 - [] Source-location audit: verify remaining malformed-input and unsupported-template diagnostics.
 - [x] Generated objects and overrides: cover SYSTEM META fallbacks.
 - [x] Create implicit SYSTEM target and load its available configuration and packet files.
-- [] Remaining configuration differences: duplicate-item replacement, limits-group discovery, XTCE, fixture comparisons and unsupported templates.
+- [x] Compare duplicate-item replacement and limits groups across packet files with Ruby.
+- [x] Capture a basic Ruby XTCE reference fixture.
+- [] Remaining configuration differences: XTCE, cross-target group order, fixture comparisons and unsupported templates.

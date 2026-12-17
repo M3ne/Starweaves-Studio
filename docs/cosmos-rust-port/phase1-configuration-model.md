@@ -29,6 +29,8 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   discovered recursively and sorted, excluding partials from automatic loading.
   Directory symlinks are not traversed. Discovered or explicitly listed XTCE
   files produce an unsupported-format diagnostic rather than being ignored.
+  A basic Ruby-parsed XTCE telemetry reference is recorded for future
+  implementation; it is not yet supported by the Rust loader.
 - Diagnostics identify the source path, line and column. Keyword recognition
   and selected argument counts are validated, but recognition does not mean
   every tool's semantics or context-dependent arity are implemented. Unsupported
@@ -63,10 +65,13 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   loading reports an error and generates Ruby-compatible default telemetry and
   command models. Overrides are applied before this check. Reserved item names
   are excluded from the generated command even when explicitly declared.
-- Limits groups from `SYSTEM/cmd_tlm/limits_groups.txt` retain source
-  locations. Group and member names are case-normalized, and repeated group
-  declarations append members. The Rust loader checks references at load
-  time; Ruby defers lookup until the group is used.
+- Limits groups in loaded packet files retain source locations, including in
+  partials and nested files. Group and member names are case-normalized;
+  repeated declarations append members, including across files. The Rust
+  loader checks references at load time; Ruby defers lookup until use.
+- Later same-named packet items replace earlier definitions, matching Ruby's
+  case-insensitive duplicate lookup. Packet length retains the space occupied
+  by earlier definitions; the surviving item retains its own source location.
 - Conversion definitions and generic Ruby conversion bodies are represented,
   not executed. The standalone packet parser returns source-defined packets;
   generated project entries are added by `load_project_model`.
@@ -117,8 +122,8 @@ exhaustively verify every malformed input or compare all diagnostics with Ruby.
 Unreadable target discovery reports the `AUTO_DECLARE_TARGETS` statement;
 packet-directory discovery errors report the affected directory.
 Seven pinned Ruby packet-diagnostic cases compare rejection and error line;
-Rust also checks the source column. An eighth records that Ruby accepts a
-duplicate item and replaces its definition, while Rust reports an error.
+Rust also checks the source column. Four further cases compare duplicate-item
+replacement and layout against Ruby, normalizing item names for comparison.
 Diagnostic messages, arbitrary ERB behavior, and every malformed declaration
 are not yet compared.
 
@@ -162,10 +167,10 @@ execution, and custom Ruby class validation are not implemented.
 
 Limits group names and membership are compared against Ruby for both project
 fixtures. Separate Ruby-backed cases cover mixed case, repeated declarations,
-duplicate members and empty groups. Rust currently only discovers the
-dedicated `SYSTEM/cmd_tlm/limits_groups.txt`; Ruby also accepts group
-declarations in other packet configuration files. Rust also diagnoses an item
-without a preceding group, which Ruby ignores.
+duplicate members, empty groups and declarations spanning packet files. Rust
+diagnoses an item without a preceding group, which Ruby ignores. Target
+iteration is deterministic but does not yet reproduce Ruby's target
+declaration order for cross-target group membership.
 
 Nine Ruby-backed `SYSTEM META` cases compare packet fields and item layout,
 identifiers, descriptions and metadata for missing or invalid telemetry,
@@ -182,9 +187,9 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Support and compare limits groups declared in other packet configuration
-   files. Extend baseline comparisons to custom response and processor classes
-   and other model fields. Extend conversion coverage to custom
+1. Implement XTCE model loading and compare against Ruby. Extend baseline
+   comparisons to custom response and processor classes and other model fields.
+   Extend conversion coverage to custom
    classes and generic conversion overrides. Differentially validate limits
    declaration rules and diagnostics, including threshold ordering.
 2. Expand malformed-input and unknown-keyword differential tests, including

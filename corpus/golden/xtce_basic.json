@@ -1,0 +1,1 @@
+{"target":"INST","name":"STATUS","description":"Status packet","length_bits":16,"items":[{"name":"TEMP","bit_offset":0,"bit_size":16,"data_type":"UINT","description":"Temperature"}]}
