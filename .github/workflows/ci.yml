@@ -1,0 +1,30 @@
+name: Phase 0 CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  baseline:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.90.0
+        with:
+          components: rustfmt, clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate corpus manifest
+        run: python scripts/validate-corpus.py
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check workspace
+        run: cargo check --workspace --all-targets
+      - name: Run tests
+        run: cargo test --workspace --all-targets
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings

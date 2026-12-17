@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "https://github.com/Ballaerospace/cosmos",
+    "tag": "v4.5.2",
+    "commit": "22e4176bf34d700ea5103c049a1e7d699d2af6d5"
+  },
+  "project_fixtures": [
+    {
+      "id": "demo-config",
+      "source_path": "demo/config",
+      "path": "fixtures/cosmos-4.5.2/demo",
+      "status": "ready"
+    },
+    {
+      "id": "install-config",
+      "source_path": "install/config",
+      "path": "fixtures/cosmos-4.5.2/install",
+      "status": "ready"
+    }
+  ],
+  "artifact_categories": [
+    {
+      "id": "command_bytes",
+      "status": "pending",
+      "golden_path": "golden/command_bytes.jsonl"
+    },
+    {
+      "id": "decoded_telemetry",
+      "status": "pending",
+      "golden_path": "golden/decoded_telemetry.jsonl"
+    },
+    {
+      "id": "limits_transitions",
+      "status": "pending",
+      "golden_path": "golden/limits_transitions.jsonl"
+    },
+    {
+      "id": "packet_logs",
+      "status": "pending",
+      "golden_path": "golden/packet_logs.jsonl"
+    },
+    {
+      "id": "replay_sequences",
+      "status": "pending",
+      "golden_path": "golden/replay_sequences.jsonl"
+    },
+    {
+      "id": "server_api_responses",
+      "status": "pending",
+      "golden_path": "golden/server_api_responses.jsonl"
+    },
+    {
+      "id": "configuration_diagnostics",
+      "status": "pending",
+      "golden_path": "golden/configuration_diagnostics.jsonl"
+    }
+  ],
+  "platforms": [
+    {
+      "id": "windows",
+      "minimum": "Windows 10 21H2 (build 19044)",
+      "status": "proposed"
+    },
+    {
+      "id": "linux",
+      "minimum": "TBD",
+      "status": "pending"
+    },
+    {
+      "id": "macos",
+      "minimum": "TBD",
+      "status": "pending"
+    }
+  ],
+  "differential_cases": []
+}

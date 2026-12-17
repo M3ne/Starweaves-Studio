@@ -38,6 +38,7 @@ implementation.
 3. [Migration roadmap](03-migration-roadmap.md)
 4. [VSCode-style workbench](04-vscode-ui.md)
 5. [Validation and risk controls](05-validation-and-risk.md)
+6. [Phase 0 baseline](phase0-baseline.md)
 
 ## Guiding decisions
 
