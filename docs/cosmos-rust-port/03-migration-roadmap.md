@@ -29,6 +29,8 @@ contract difference.
 
 **Exit gate:** `demo/config` and `install/` load with no unexplained
 differences; every loaded object has source locations.
+Remaining XTCE compatibility is deferred to future work, tracked in
+[TODO_XTCE.md](../../TODO_XTCE.md); it is excluded from this gate.
 
 ## Phase 2: Codec and live transport
 

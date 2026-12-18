@@ -201,6 +201,7 @@ pub struct PacketOverride {
     pub packet: String,
     pub item: Option<String>,
     pub statement: cosmos_config::ConfigStatement,
+    pub generic_block: Option<cosmos_config::RawConfigBlock>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1858,6 +1859,15 @@ pub fn parse_packet_file_resolved(
             });
         if let Some(item) = item {
             item.generic_conversions.push(block);
+        } else if let Some(override_entry) = result.overrides.iter_mut().find(|entry| {
+            entry.item.is_some()
+                && entry.statement.location == block.location
+                && matches!(
+                    entry.statement.keyword.as_str(),
+                    "GENERIC_READ_CONVERSION_START" | "GENERIC_WRITE_CONVERSION_START"
+                )
+        }) {
+            override_entry.generic_block = Some(block);
         } else {
             result.diagnostics.push(diagnostic(
                 "generic conversion block has no current item",
@@ -1972,12 +1982,8 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
     let mut all_overrides = Vec::new();
     let mut group_statements = Vec::new();
 
-    let mut targets: Vec<_> = config.targets.iter().collect();
-    targets.sort_by(|(left, _), (right, _)| {
-        (left.as_str() == "SYSTEM", left.as_str())
-            .cmp(&(right.as_str() == "SYSTEM", right.as_str()))
-    });
-    for (name, target) in targets {
+    for name in &config.target_order {
+        let target = &config.targets[name];
         let source_target = config
             .system
             .targets
@@ -2561,6 +2567,7 @@ fn parse_packet_document(
                     packet: packet.clone(),
                     item: None,
                     statement: statement.clone(),
+                    generic_block: None,
                 });
                 selected_packet = Some((target, packet));
                 selected_item = None;
@@ -2593,6 +2600,7 @@ fn parse_packet_document(
                     packet: packet.clone(),
                     item: selected_item.clone(),
                     statement,
+                    generic_block: None,
                 });
                 selected_packet = Some((target, packet));
                 continue;
@@ -2623,6 +2631,7 @@ fn parse_packet_document(
                     packet,
                     item: Some(item.clone()),
                     statement,
+                    generic_block: None,
                 });
                 continue;
             }
@@ -2636,6 +2645,7 @@ fn parse_packet_document(
                     packet: packet.clone(),
                     item: selected_item.clone(),
                     statement,
+                    generic_block: None,
                 });
                 continue;
             }
@@ -3095,6 +3105,9 @@ fn apply_packet_overrides(
                         }
                         item.source_statements
                             .push(override_entry.statement.clone());
+                        if let Some(block) = override_entry.generic_block {
+                            item.generic_conversions.push(block);
+                        }
                     } else {
                         diagnostics.push(diagnostic(
                             format!(
@@ -3942,7 +3955,7 @@ mod tests {
             "../../../corpus/golden/packet_diagnostic_cases.json"
         ))
         .expect("Ruby packet diagnostic cases");
-        assert_eq!(cases.len(), 15);
+        assert_eq!(cases.len(), 16);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let source = case["source"].as_str().unwrap();
@@ -3970,6 +3983,21 @@ mod tests {
                     })).collect::<Vec<_>>(),
                 });
                 assert_eq!(snapshot, case["packet"], "{name}");
+                continue;
+            }
+            if name == "unterminated_item_quote" {
+                assert!(case["error"].is_null(), "{name}");
+                let error = parsed
+                    .diagnostics
+                    .iter()
+                    .find(|diagnostic| diagnostic.message.contains("unterminated quoted string"))
+                    .expect("malformed quote diagnostic");
+                assert_eq!(error.location.path, Path::new("invalid.txt"));
+                assert_eq!((error.location.line, error.location.column), (2, 26));
+                assert!(parsed.packets[0]
+                    .items
+                    .iter()
+                    .all(|item| item.name != "BAD"));
                 continue;
             }
             assert_eq!(
@@ -4010,6 +4038,80 @@ mod tests {
                     + 1,
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn generic_conversion_overrides_match_ruby() {
+        let reference: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../corpus/golden/conversion_overrides.json"
+        ))
+        .unwrap();
+        let source = reference["source"].as_str().unwrap();
+        let (base, overrides) = source.split_once("SELECT_TELEMETRY").unwrap();
+        let override_source = format!("SELECT_TELEMETRY{overrides}");
+        for separate_files in [false, true] {
+            let mut parsed = if separate_files {
+                let mut parsed = parse_packet_file("base.txt", base);
+                let extra = parse_packet_file("override.txt", &override_source);
+                parsed.overrides.extend(extra.overrides);
+                parsed.diagnostics.extend(extra.diagnostics);
+                parsed
+            } else {
+                parse_packet_file("combined.txt", source)
+            };
+            apply_packet_overrides(
+                &mut parsed.packets,
+                parsed.overrides,
+                &mut parsed.diagnostics,
+            );
+            assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+            let item = &parsed.packets[0].items[0];
+            for (kind, expected) in [
+                ("GENERIC_READ_CONVERSION", &reference["read"]),
+                ("GENERIC_WRITE_CONVERSION", &reference["write"]),
+            ] {
+                let block = item
+                    .generic_conversions
+                    .iter()
+                    .rev()
+                    .find(|block| block.kind == kind)
+                    .unwrap();
+                let body = block
+                    .body
+                    .lines()
+                    .map(str::trim)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+                    + "\n";
+                assert_eq!(body, expected["body"].as_str().unwrap());
+                assert_eq!(block.arguments[0], expected["type"].as_str().unwrap());
+                assert_eq!(
+                    block.arguments[1].parse::<u64>().unwrap(),
+                    expected["size"].as_u64().unwrap()
+                );
+                assert_eq!(
+                    block.location.path,
+                    Path::new(if separate_files {
+                        "override.txt"
+                    } else {
+                        "combined.txt"
+                    })
+                );
+                assert!(block.end_location.is_some());
+            }
+            let invalid = "SELECT_TELEMETRY INST STATUS\n  GENERIC_READ_CONVERSION_START UINT 8\n    value\n  GENERIC_READ_CONVERSION_END\n";
+            let parsed = parse_packet_file("invalid-override.txt", invalid);
+            let error = parsed
+                .diagnostics
+                .iter()
+                .find(|error| {
+                    error
+                        .message
+                        .contains("generic conversion block has no current item")
+                })
+                .unwrap();
+            assert_eq!((error.location.line, error.location.column), (2, 3));
         }
     }
 

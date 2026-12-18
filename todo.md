@@ -30,6 +30,10 @@
 - [x] Generated objects and overrides: cover SYSTEM META fallbacks.
 - [x] Create implicit SYSTEM target and load its available configuration and packet files.
 - [x] Compare duplicate-item replacement and limits groups across packet files with Ruby.
+- [x] Compare cross-target limits-group ordering for explicit, automatic and aliased targets with Ruby.
+- [x] Preserve generic conversion override bodies and compare them with Ruby.
+- [x] Diagnose unterminated quotes without creating items from partial tokens.
+- [] Support the optional target filename in `DECLARE_TARGET` and compare it with Ruby, including aliases.
 - [x] Capture a basic Ruby XTCE reference fixture.
 - [x] Load basic scalar XTCE telemetry and compare the reference fixture with Ruby.
 - [x] Compare scalar XTCE commands, polynomial calibration and static alarm limits with Ruby.
@@ -41,4 +45,5 @@
 - [x] Check source-located diagnostics for unsupported dynamic XTCE sizes and offsets.
 - [x] Compare malformed XTCE XML and missing-reference diagnostics with Ruby.
 - [x] Compare additional malformed packet declarations and unknown keywords against Ruby.
-- [] Remaining configuration differences: XTCE, cross-target group order, fixture comparisons and unsupported templates.
+- [] Remaining non-XTCE configuration differences: fixture comparisons, diagnostic coverage and unsupported templates.
+- [] XTCE compatibility is deferred; see [TODO_XTCE.md](TODO_XTCE.md).

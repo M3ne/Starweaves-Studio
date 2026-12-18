@@ -264,6 +264,22 @@ fn template_diagnostics_point_to_the_original_column() {
 }
 
 #[test]
+fn malformed_item_is_not_created_from_partial_tokens() {
+    let source = "TELEMETRY INST STATUS BIG_ENDIAN\n  APPEND_ITEM BAD 8 UINT \"unfinished\n  APPEND_ITEM GOOD 8 UINT\n";
+    let result = parse_packet_file_resolved("bad-item.txt", source, "INST");
+    let error = result
+        .diagnostics
+        .iter()
+        .find(|error| error.message.contains("unterminated quoted string"))
+        .unwrap();
+    assert_eq!(error.location.path, Path::new("bad-item.txt"));
+    assert_eq!((error.location.line, error.location.column), (2, 26));
+    assert_eq!(result.packets[0].items.len(), 1);
+    assert_eq!(result.packets[0].items[0].name, "GOOD");
+    assert_eq!(result.packets[0].items[0].bit_offset, 0);
+}
+
+#[test]
 fn blank_template_expansions_do_not_shift_later_origins() {
     let result = parse_packet_file_resolved(
         "template.txt",
@@ -298,7 +314,7 @@ fn tokenizer_diagnostic_points_to_the_quote() {
     let document = parse_document("invalid.txt", line);
     assert_eq!(document.diagnostics.len(), 1);
     assert_eq!(document.diagnostics[0].location.line, 1);
-    assert_eq!(document.statements[0].location.column, 3);
+    assert!(document.statements.is_empty());
     assert_eq!(
         document.diagnostics[0].location.column,
         line.chars().position(|character| character == '"').unwrap() + 1
@@ -1290,4 +1306,115 @@ fn limits_groups_are_loaded_from_selected_mixed_and_nested_packet_files() {
     assert_eq!(group.items[1].location.path, second);
     assert_eq!(group.items[2].location.path, partial);
     assert!(group.items.iter().all(|item| item.item == "VALUE"));
+}
+
+#[test]
+fn limits_groups_follow_explicit_target_declaration_order() {
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "starweaves-group-target-order-{}-{nonce}",
+        std::process::id()
+    ));
+    let system = root.join("system").join("system.txt");
+    fs::create_dir_all(system.parent().unwrap()).unwrap();
+    fs::write(&system, "DECLARE_TARGET ZETA\nDECLARE_TARGET ALPHA\n").unwrap();
+    for name in ["ZETA", "ALPHA"] {
+        let target = root.join("targets").join(name);
+        fs::create_dir_all(target.join("cmd_tlm")).unwrap();
+        fs::write(target.join("target.txt"), "TELEMETRY packets.txt\n").unwrap();
+        fs::write(
+            target.join("cmd_tlm").join("packets.txt"),
+            "TELEMETRY <%= @target_name %> STATUS BIG_ENDIAN\n  APPEND_ITEM VALUE 8 UINT\nLIMITS_GROUP SHARED\n  LIMITS_GROUP_ITEM <%= @target_name %> STATUS VALUE\n",
+        )
+        .unwrap();
+    }
+    let system_packets = root.join("targets").join("SYSTEM").join("cmd_tlm");
+    fs::create_dir_all(&system_packets).unwrap();
+    fs::write(system_packets.join("meta.txt"), "TELEMETRY SYSTEM META BIG_ENDIAN\n  APPEND_ID_ITEM PKTID 8 UINT 1\n  APPEND_ITEM CONFIG 256 STRING\n  APPEND_ITEM COSMOS_VERSION 240 STRING\n  APPEND_ITEM USER_VERSION 240 STRING\n  APPEND_ITEM RUBY_VERSION 240 STRING\n").unwrap();
+    let loaded = load_project_model(&root);
+    fs::write(&system, "AUTO_DECLARE_TARGETS\nDECLARE_TARGET ZETA\n").unwrap();
+    let auto_loaded = load_project_model(&root);
+    fs::write(&system, "DECLARE_TARGET ZETA ALIAS\nDECLARE_TARGET ALPHA\n").unwrap();
+    let alias_loaded = load_project_model(&root);
+    fs::write(&system, "DECLARE_TARGET ZETA ALIAS\nAUTO_DECLARE_TARGETS\n").unwrap();
+    let alias_auto_loaded = load_project_model(&root);
+    fs::write(&system, "AUTO_DECLARE_TARGETS\nDECLARE_TARGET ZETA ALIAS\n").unwrap();
+    let auto_alias_loaded = load_project_model(&root);
+    fs::write(
+        &system,
+        "DECLARE_TARGET ZETA nil\nDECLARE_TARGET ALPHA NULL\n",
+    )
+    .unwrap();
+    let nil_alias_loaded = load_project_model(&root);
+    fs::remove_dir_all(&root).expect("remove isolated project");
+    assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+    let project = loaded.project.unwrap();
+    let group = project
+        .limits_groups
+        .iter()
+        .find(|group| group.name == "SHARED")
+        .unwrap();
+    let actual: Vec<_> = group
+        .items
+        .iter()
+        .map(|item| serde_json::json!([item.target, item.packet, item.item]))
+        .collect();
+    let reference: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../corpus/golden/limits_group_target_order.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        serde_json::json!(actual),
+        reference["explicit"]["groups"]["SHARED"]
+    );
+    assert!(
+        auto_loaded.diagnostics.is_empty(),
+        "{:?}",
+        auto_loaded.diagnostics
+    );
+    let auto_project = auto_loaded.project.unwrap();
+    let auto_group = auto_project
+        .limits_groups
+        .iter()
+        .find(|group| group.name == "SHARED")
+        .unwrap();
+    let auto_items: Vec<_> = auto_group
+        .items
+        .iter()
+        .map(|item| serde_json::json!([item.target, item.packet, item.item]))
+        .collect();
+    assert_eq!(
+        serde_json::json!(auto_items),
+        reference["automatic"]["groups"]["SHARED"]
+    );
+    for (name, loaded) in [
+        ("alias", alias_loaded),
+        ("alias_before_auto", alias_auto_loaded),
+        ("auto_before_alias", auto_alias_loaded),
+        ("nil_alias", nil_alias_loaded),
+    ] {
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        let project = loaded.project.unwrap();
+        assert_eq!(
+            serde_json::json!(project.config.target_order),
+            reference[name]["targets"]
+        );
+        let group = project
+            .limits_groups
+            .iter()
+            .find(|group| group.name == "SHARED")
+            .unwrap();
+        let items: Vec<_> = group
+            .items
+            .iter()
+            .map(|item| serde_json::json!([item.target, item.packet, item.item]))
+            .collect();
+        assert_eq!(
+            serde_json::json!(items),
+            reference[name]["groups"]["SHARED"]
+        );
+    }
 }

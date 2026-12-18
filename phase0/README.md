@@ -44,7 +44,10 @@ invalid metadata telemetry, command conflicts, and selected overrides.
 The `phase0/packet-diagnostics.rb` cases capture malformed packet errors and
 Ruby's duplicate-item behavior.
 The `phase0/limits-group-files.rb` reference captures groups spanning packet
-files and mixed packet/group content.
+files and mixed packet/group content. `phase0/limits-group-target-order.rb`
+compares explicit, automatically discovered and aliased target order.
+The `phase0/conversion-overrides.rb` reference captures generic conversion
+overrides.
 The XTCE references cover scalar telemetry and commands, enumerations, units,
 fixed strings and binary data, polynomial calibration, static alarms, fixed
 arrays and entry offsets, inherited containers and commands, integer

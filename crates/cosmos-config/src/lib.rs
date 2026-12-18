@@ -1,7 +1,7 @@
 //! Project discovery and source-located configuration parsing.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -112,6 +112,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
 
         let mut tokens = Vec::new();
         let mut quoted = Vec::new();
+        let mut malformed = false;
         let mut index = first_column(line) - 1;
         let chars: Vec<char> = line.chars().collect();
 
@@ -162,6 +163,7 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
                             column: start + 1,
                         },
                     });
+                    malformed = true;
                     break;
                 }
                 tokens.push(value);
@@ -175,6 +177,9 @@ pub fn parse_document(path: impl AsRef<Path>, source: &str) -> ConfigDocument {
             }
         }
 
+        if malformed {
+            continue;
+        }
         if let Some(keyword) = tokens.first() {
             if matches!(
                 keyword.as_str(),
@@ -297,6 +302,7 @@ pub struct ProjectConfig {
     pub root: PathBuf,
     pub system: SystemConfig,
     pub targets: HashMap<String, TargetConfig>,
+    pub target_order: Vec<String>,
     pub tools: Vec<ToolConfig>,
 }
 
@@ -550,7 +556,15 @@ fn parse_system(path: &Path, document: ConfigDocument) -> (SystemConfig, Vec<Dia
             };
             targets.push(TargetDeclaration {
                 name: name.clone(),
-                substitute_name: statement.arguments.get(1).cloned(),
+                substitute_name: statement
+                    .arguments
+                    .get(1)
+                    .filter(|value| {
+                        !value.is_empty()
+                            && !value.eq_ignore_ascii_case("nil")
+                            && !value.eq_ignore_ascii_case("null")
+                    })
+                    .cloned(),
                 location: statement.location.clone(),
             });
         }
@@ -1197,6 +1211,7 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
 
     let mut targets = HashMap::new();
     let mut target_names = Vec::new();
+    let mut discovered_names = Vec::new();
     if let Some(declaration) = system
         .statements
         .iter()
@@ -1209,7 +1224,7 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
                         Ok(entry) if entry.path().is_dir() => {
                             if let Some(name) = entry.file_name().to_str() {
                                 if name != "SYSTEM" {
-                                    target_names.push(name.to_string());
+                                    discovered_names.push(name.to_string());
                                 }
                             }
                         }
@@ -1227,6 +1242,9 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
             )),
         }
     }
+    discovered_names.sort();
+    discovered_names.dedup();
+    target_names.extend(discovered_names.iter().cloned());
     for declaration in &system.targets {
         target_names.push(declaration.name.clone());
     }
@@ -1295,6 +1313,42 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
         targets.insert(alias.clone(), target);
     }
 
+    let mut target_order = Vec::new();
+    let mut declared_sources = HashSet::new();
+    for statement in &system.statements {
+        match statement.keyword.as_str() {
+            "DECLARE_TARGET" => {
+                if let Some(declaration) = system
+                    .targets
+                    .iter()
+                    .find(|target| target.location == statement.location)
+                {
+                    declared_sources.insert(declaration.name.as_str());
+                    let name = declaration
+                        .substitute_name
+                        .as_deref()
+                        .unwrap_or(&declaration.name);
+                    if targets.contains_key(name) && !target_order.iter().any(|entry| entry == name)
+                    {
+                        target_order.push(name.to_string());
+                    }
+                }
+            }
+            "AUTO_DECLARE_TARGETS" => {
+                for name in &discovered_names {
+                    if !declared_sources.contains(name.as_str())
+                        && targets.contains_key(name)
+                        && !target_order.contains(name)
+                    {
+                        target_order.push(name.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    targets.retain(|name, _| target_order.contains(name));
+
     if !targets.contains_key("SYSTEM") {
         let directory = config_root.join("targets").join("SYSTEM");
         let target_path = directory.join("target.txt");
@@ -1317,6 +1371,7 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
             )
         };
         target.origin = TargetOrigin::Implicit { location };
+        target_order.push(target.name.clone());
         targets.insert(target.name.clone(), target);
     }
 
@@ -1373,6 +1428,7 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
             root: config_root,
             system,
             targets,
+            target_order,
             tools,
         }),
         diagnostics,
@@ -1399,9 +1455,11 @@ mod tests {
 
     #[test]
     fn reports_unterminated_quote() {
-        let document = parse_document("system.txt", "TITLE \"unfinished\n");
+        let document = parse_document("system.txt", "TITLE \"unfinished\nPORT CTS_API 7777\n");
         assert_eq!(document.diagnostics.len(), 1);
         assert_eq!(document.diagnostics[0].location.line, 1);
+        assert_eq!(document.statements.len(), 1);
+        assert_eq!(document.statements[0].keyword, "PORT");
     }
 
     #[test]

@@ -6,6 +6,7 @@ Phase 1 loads existing COSMOS projects and builds source-located configuration
 and command/telemetry models. It does not encode commands, decode telemetry, or
 execute conversions; those belong to Phase 2.
 
+Remaining XTCE compatibility is deferred to [future work](../../TODO_XTCE.md).
 The demo and install fixtures load without diagnostics. The recorded packet
 snapshot fields match the pinned COSMOS 4.5.2 Ruby baseline for both fixtures.
 Phase 1 is **not yet complete**: the snapshot does not cover every model field,
@@ -20,7 +21,8 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
 - `load_project` discovers the system file, targets and aliases, and global
   and target-local tool configuration. Simple tool `render` partials are
   expanded with the included file's source location; their basenames must
-  begin with an underscore.
+  begin with an underscore. `ProjectConfig.target_order` preserves effective
+  declaration and automatic-discovery order for packet loading.
 - A `SYSTEM` target is created implicitly if no effective target has that
   name. Existing target configuration, packet definitions and tools are
   loaded from its directory. Like Ruby, a target directory can exist without
@@ -145,6 +147,8 @@ packet-directory discovery errors report the affected directory.
 Eleven pinned Ruby packet-diagnostic cases compare rejection and error line;
 Rust also checks the source column. Four further cases compare duplicate-item
 replacement and layout against Ruby, normalizing item names for comparison.
+Ruby accepts an unterminated item-description quote in a separate reference
+case; Rust diagnoses it and does not create an item from partial tokens.
 Fourteen XTCE cases compare Ruby and Rust rejection for malformed XML, invalid
 calibrator, alarm, enumeration and fixed-size values, and missing
 parameter, argument and container references; Rust checks the source location.
@@ -176,6 +180,8 @@ projects retained declarations into effective conversions; generic bodies are
 normalized as the pinned Ruby parser reads them while the model retains the
 original source. Named arguments are compared with Ruby's `to_config` output,
 not arbitrary custom constructor state. Conversion execution is not tested.
+Generic read and write conversion overrides are also compared with Ruby, both
+within one packet file and when the override is loaded from another file.
 
 The same snapshots compare item limits sets, threshold values, and the final
 enabled and persistence settings, as well as processor names, classes, and
@@ -194,9 +200,9 @@ execution, and custom Ruby class validation are not implemented.
 Limits group names and membership are compared against Ruby for both project
 fixtures. Separate Ruby-backed cases cover mixed case, repeated declarations,
 duplicate members, empty groups and declarations spanning packet files. Rust
-diagnoses an item without a preceding group, which Ruby ignores. Target
-iteration is deterministic but does not yet reproduce Ruby's target
-declaration order for cross-target group membership.
+diagnoses an item without a preceding group, which Ruby ignores. Reference
+cases compare cross-target membership order for explicit and automatic
+declarations, aliases and nil aliases.
 
 Nine Ruby-backed `SYSTEM META` cases compare packet fields and item layout,
 identifiers, descriptions and metadata for missing or invalid telemetry,
@@ -213,11 +219,9 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Extend XTCE coverage beyond the implemented subset and compare against Ruby.
-   Extend baseline
-   comparisons to custom response and processor classes and other model fields.
-   Extend conversion coverage to custom
-   classes and generic conversion overrides. Differentially validate limits
+1. Extend baseline comparisons to custom response and processor classes and
+   other model fields. Extend conversion coverage to custom classes.
+   Differentially validate limits
    declaration rules and diagnostics, including threshold ordering.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
@@ -226,5 +230,10 @@ dependency.
 4. Extend source-location checks to remaining malformed and unsupported inputs,
    and decide/document support for remaining project template constructs and
    tool semantics.
+5. Honor the optional target filename in `DECLARE_TARGET`, including aliased
+   targets, and compare the resulting load behavior with Ruby. The current
+   loader uses `target.txt`.
+
+XTCE work is tracked separately in [TODO_XTCE.md](../../TODO_XTCE.md).
 
 Phase 1's exit gate is defined in the [migration roadmap](03-migration-roadmap.md).

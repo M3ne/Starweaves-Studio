@@ -55,7 +55,7 @@ try {
         throw "Could not generate packet diagnostic cases"
     }
     $diagnosticCases = $diagnosticSnapshot | ConvertFrom-Json
-    if (@($diagnosticCases).Count -ne 15) {
+    if (@($diagnosticCases).Count -ne 16) {
         throw "Invalid packet diagnostic cases"
     }
     [System.IO.File]::WriteAllText(
@@ -74,6 +74,32 @@ try {
     [System.IO.File]::WriteAllText(
         (Join-Path $goldenOutput "limits_group_files.json"),
         (($groupSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $targetOrderSnapshot = docker run --rm --entrypoint ruby $image /phase0/limits-group-target-order.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate target-order limits group cases"
+    }
+    $targetOrder = $targetOrderSnapshot | ConvertFrom-Json
+    if (@($targetOrder.explicit.groups.SHARED).Count -ne 2 -or @($targetOrder.automatic.groups.SHARED).Count -ne 2 -or @($targetOrder.alias.groups.SHARED).Count -ne 2 -or @($targetOrder.alias_before_auto.groups.SHARED).Count -ne 2 -or @($targetOrder.auto_before_alias.groups.SHARED).Count -ne 3 -or @($targetOrder.nil_alias.groups.SHARED).Count -ne 2) {
+        throw "Invalid target-order limits group cases"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "limits_group_target_order.json"),
+        (($targetOrderSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $conversionOverrideSnapshot = docker run --rm --entrypoint ruby $image /phase0/conversion-overrides.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate generic conversion override reference"
+    }
+    $conversionOverride = $conversionOverrideSnapshot | ConvertFrom-Json
+    if (-not $conversionOverride.source -or -not $conversionOverride.read -or -not $conversionOverride.write) {
+        throw "Invalid generic conversion override reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "conversion_overrides.json"),
+        (($conversionOverrideSnapshot -join "`n") + "`n"),
         (New-Object System.Text.UTF8Encoding($false))
     )
     $xtceSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-basic.rb

@@ -27,6 +27,7 @@ cases = {
   "duplicate_description" => "TELEMETRY INST STATUS BIG_ENDIAN\n  APPEND_ITEM VALUE 8 UINT \"old\"\n  UNITS Volts V\n  APPEND_ITEM VALUE 16 UINT \"new\"\n  UNITS Amperes A\n",
   "duplicate_case" => "TELEMETRY INST STATUS BIG_ENDIAN\n  APPEND_ITEM VALUE 8 UINT\n  APPEND_ITEM value 16 UINT\n",
   "missing_packet_arguments" => "TELEMETRY INST\n",
+  "unterminated_item_quote" => "TELEMETRY INST STATUS BIG_ENDIAN\n  APPEND_ITEM BAD 8 UINT \"unfinished\n  APPEND_ITEM GOOD 8 UINT\n",
   "unknown_override_packet" => "SELECT_TELEMETRY INST MISSING\n  DESCRIPTION text\n"
 }
 
