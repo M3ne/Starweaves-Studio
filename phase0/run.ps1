@@ -68,7 +68,7 @@ try {
         throw "Could not generate limits diagnostic cases"
     }
     $limitsCases = $limitsSnapshot | ConvertFrom-Json
-    if (@($limitsCases).Count -ne 22) {
+    if (@($limitsCases).Count -ne 34) {
         throw "Invalid limits diagnostic cases"
     }
     [System.IO.File]::WriteAllText(

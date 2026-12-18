@@ -110,6 +110,7 @@ pub struct LimitSetDefinition {
     pub name: String,
     pub persistence: String,
     pub enabled: String,
+    /// Numeric strings normalized for parsing; original arguments remain in source statements.
     pub thresholds: Vec<String>,
     pub location: SourceLocation,
 }
@@ -1271,6 +1272,26 @@ fn parse_limits_persistence(value: &str) -> Option<i128> {
     }
 }
 
+fn parse_limits_threshold(value: &str) -> Option<(String, f64)> {
+    let value = value.trim_matches(|character: char| character.is_ascii_whitespace());
+    let bytes = value.as_bytes();
+    for (index, byte) in bytes.iter().enumerate() {
+        if *byte == b'_'
+            && (index == 0
+                || !bytes[index - 1].is_ascii_digit()
+                || !bytes.get(index + 1).is_some_and(u8::is_ascii_digit))
+        {
+            return None;
+        }
+        if *byte == b'.' && !bytes.get(index + 1).is_some_and(u8::is_ascii_digit) {
+            return None;
+        }
+    }
+    let normalized = value.replace('_', "");
+    let number = normalized.parse::<f64>().ok()?;
+    number.is_finite().then_some((normalized, number))
+}
+
 fn parse_item_metadata(
     item: &mut ItemDefinition,
     packet_kind: PacketKind,
@@ -1333,12 +1354,10 @@ fn parse_item_metadata(
                 let persistence = parse_limits_persistence(&statement.arguments[1]);
                 let values = thresholds
                     .iter()
-                    .map(|threshold| threshold.parse::<f64>())
-                    .collect::<Result<Vec<_>, _>>();
+                    .map(|threshold| parse_limits_threshold(threshold))
+                    .collect::<Option<Vec<_>>>();
                 if !matches!(thresholds.len(), 4 | 6)
-                    || values
-                        .as_ref()
-                        .map_or(true, |values| values.iter().any(|value| !value.is_finite()))
+                    || values.is_none()
                     || persistence.is_none()
                     || !matches!(enabled.as_str(), "ENABLED" | "DISABLED")
                 {
@@ -1348,7 +1367,10 @@ fn parse_item_metadata(
                     continue;
                 }
                 let values = values.expect("validated threshold values");
-                if values[0] > values[1] || values[1] >= values[2] || values[2] > values[3] {
+                if values[0].1 > values[1].1
+                    || values[1].1 >= values[2].1
+                    || values[2].1 > values[3].1
+                {
                     diagnostics.push(invalid(
                         "LIMITS yellow thresholds must be ordered within red thresholds"
                             .to_string(),
@@ -1356,7 +1378,9 @@ fn parse_item_metadata(
                     continue;
                 }
                 if values.len() == 6
-                    && (values[1] > values[4] || values[4] >= values[5] || values[5] > values[2])
+                    && (values[1].1 > values[4].1
+                        || values[4].1 >= values[5].1
+                        || values[5].1 > values[2].1)
                 {
                     diagnostics.push(invalid(
                         "LIMITS green thresholds must be ordered within yellow thresholds"
@@ -1375,7 +1399,7 @@ fn parse_item_metadata(
                     name,
                     persistence: persistence.expect("validated persistence").to_string(),
                     enabled,
-                    thresholds: thresholds.to_vec(),
+                    thresholds: values.into_iter().map(|(value, _)| value).collect(),
                     location: statement.location.clone(),
                 });
             }
@@ -4070,7 +4094,7 @@ mod tests {
             "../../../corpus/golden/limits_diagnostics.json"
         ))
         .unwrap();
-        assert_eq!(cases.len(), 22);
+        assert_eq!(cases.len(), 34);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let result = parse_packet_file("limits.txt", case["source"].as_str().unwrap());
@@ -4081,6 +4105,13 @@ mod tests {
                     result.diagnostics
                 );
                 let limits = &result.packets[0].items[0].limits[0];
+                if name == "decimal_thresholds" {
+                    assert_eq!(limits.thresholds[0], "-1000.0");
+                    assert_eq!(
+                        result.packets[0].items[0].source_statements[1].arguments[3],
+                        "-1_000.0"
+                    );
+                }
                 let actual = serde_json::json!({
                     "values": { &limits.name: limits.thresholds.iter().map(|value| value.parse::<f64>().unwrap()).collect::<Vec<_>>() },
                     "enabled": limits.enabled == "ENABLED",
@@ -4090,14 +4121,23 @@ mod tests {
             } else {
                 let expected = match name {
                     "nondefault_first" => "DEFAULT limits set must be defined first",
-                    "bad_red_low" | "equal_yellow" | "bad_red_high" => "yellow thresholds",
-                    "green_outside" | "equal_green" => "green thresholds",
+                    "bad_red_low" | "equal_yellow" | "bad_red_high" | "threshold_numeric_order" => {
+                        "yellow thresholds"
+                    }
+                    "green_outside" | "equal_green" | "green_numeric_order" => "green thresholds",
                     "one_green"
                     | "invalid_number"
                     | "bad_enabled"
                     | "bad_persistence"
                     | "invalid_octal_persistence"
-                    | "invalid_underscored_persistence" => {
+                    | "invalid_underscored_persistence"
+                    | "threshold_double_underscore"
+                    | "threshold_trailing_underscore"
+                    | "threshold_exponent_underscore"
+                    | "threshold_underscore_before_decimal"
+                    | "threshold_underscore_after_decimal"
+                    | "threshold_trailing_decimal"
+                    | "threshold_decimal_exponent" => {
                         "invalid persistence, enable state, or thresholds"
                     }
                     "state_before_limits" => "items with STATE cannot define LIMITS",

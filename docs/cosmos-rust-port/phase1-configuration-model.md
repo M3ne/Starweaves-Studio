@@ -197,7 +197,11 @@ executed by the Rust model.
 Additional Ruby-backed cases cover threshold ordering, missing default sets,
 conflicting states, command limits and selected persistence formats. Persistence
 is limited to the model's `i128` range; Ruby integers are arbitrary precision.
-Other numeric formats and diagnostics are not exhaustively compared.
+Decimal thresholds support Ruby-style digit separators, including exponents,
+and reject misplaced separators and trailing decimal points. Threshold strings
+are normalized for numeric parsing; source statements retain the original
+arguments. Hexadecimal floating-point thresholds and other numeric formats and
+diagnostics are not exhaustively supported or compared.
 
 Limits response classes and arguments are also compared with Ruby snapshots.
 Separate cases cover responses without limits, quoted arguments and replacement.
