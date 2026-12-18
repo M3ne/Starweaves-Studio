@@ -133,7 +133,7 @@ try {
         throw "Could not generate XTCE diagnostic reference"
     }
     $xtceDiagnostics = $xtceDiagnosticsSnapshot | ConvertFrom-Json
-    if (@($xtceDiagnostics).Count -ne 9 -or @($xtceDiagnostics | Where-Object { $null -eq $_.error }).Count -ne 0) {
+    if (@($xtceDiagnostics).Count -ne 14 -or @($xtceDiagnostics | Where-Object { $null -eq $_.error }).Count -ne 0) {
         throw "Invalid XTCE diagnostic reference"
     }
     [System.IO.File]::WriteAllText(

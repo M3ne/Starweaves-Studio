@@ -7,7 +7,7 @@
       <SequenceContainer name="BASE" abstract="true"><EntryList><ParameterRefEntry parameterRef="PKTID"/></EntryList></SequenceContainer>
       <SequenceContainer name="STATUS">
         <BaseContainer containerRef="BASE">
-          <RestrictionCriteria><ComparisonList><Comparison parameterRef="PKTID" value="0x05"/></ComparisonList></RestrictionCriteria>
+          <RestrictionCriteria><Comparison parameterRef="PKTID" value="0x05" comparisonOperator="=="/></RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
     </ContainerSet>
@@ -22,7 +22,7 @@
       <MetaCommand name="SET">
         <CommandContainer name="SET">
           <BaseContainer containerRef="BASE">
-            <RestrictionCriteria><ComparisonList><Comparison parameterRef="OP" value="7"/></ComparisonList></RestrictionCriteria>
+            <RestrictionCriteria><Comparison parameterRef="OP" value="7"/></RestrictionCriteria>
           </BaseContainer>
         </CommandContainer>
       </MetaCommand>

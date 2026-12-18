@@ -50,10 +50,13 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   constraint, conversion and limits locations refer to XML elements.
   Malformed XML, unresolved references, and unsupported elements or attributes
   produce diagnostics; a file with errors contributes no partial packet models.
-  Integer equality container restrictions are supported; advanced restrictions,
+  Direct and list-based integer equality container restrictions are supported;
+  other comparison operators and advanced restrictions,
   dynamic sizes and offsets, other XTCE types and advanced alarms and
   calibrators are not yet supported. Like the pinned Ruby parser, command array entries use the
   `parameterRef` attribute.
+  Dynamic layout values are diagnosed rather than silently treated as fixed
+  values or omitted offsets.
   Polynomial exponents must be integral and between 0 and 4096.
 - Models retain item layout, types, descriptions, constraints, states,
   limits and response declarations, conversions, processors, metadata and
@@ -142,7 +145,8 @@ packet-directory discovery errors report the affected directory.
 Eleven pinned Ruby packet-diagnostic cases compare rejection and error line;
 Rust also checks the source column. Four further cases compare duplicate-item
 replacement and layout against Ruby, normalizing item names for comparison.
-Nine XTCE cases compare Ruby and Rust rejection for malformed XML and missing
+Fourteen XTCE cases compare Ruby and Rust rejection for malformed XML, invalid
+calibrator, alarm, enumeration and fixed-size values, and missing
 parameter, argument and container references; Rust checks the source location.
 Ruby supplies an XML parser error line for the malformed XML case but not for
 the missing-reference cases.

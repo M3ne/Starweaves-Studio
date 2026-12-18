@@ -1194,23 +1194,41 @@ fn apply_restrictions(
         .children()
         .filter(|child| child.is_element() && child.has_tag_name("RestrictionCriteria"))
     {
-        validate(path, criteria, &[], &["ComparisonList"], diagnostics);
-        for list in criteria
-            .children()
-            .filter(|child| child.is_element() && child.has_tag_name("ComparisonList"))
-        {
-            validate(path, list, &[], &["Comparison"], diagnostics);
-            for comparison in list
-                .children()
-                .filter(|child| child.is_element() && child.has_tag_name("Comparison"))
-            {
+        validate(
+            path,
+            criteria,
+            &[],
+            &["Comparison", "ComparisonList"],
+            diagnostics,
+        );
+        for child in criteria.children().filter(Node::is_element) {
+            if child.has_tag_name("ComparisonList") {
+                validate(path, child, &[], &["Comparison"], diagnostics);
+            }
+            let comparisons = std::iter::once(child)
+                .filter(|child| child.has_tag_name("Comparison"))
+                .chain(child.children().filter(|comparison| {
+                    child.has_tag_name("ComparisonList")
+                        && comparison.is_element()
+                        && comparison.has_tag_name("Comparison")
+                }));
+            for comparison in comparisons {
                 validate(
                     path,
                     comparison,
-                    &["parameterRef", "value"],
+                    &["parameterRef", "value", "comparisonOperator"],
                     &[],
                     diagnostics,
                 );
+                if let Some(operator) = comparison.attribute("comparisonOperator") {
+                    if operator != "==" {
+                        diagnostics.push(diagnostic(
+                            format!("unsupported XTCE comparison operator '{operator}'"),
+                            location(path, comparison),
+                        ));
+                        continue;
+                    }
+                }
                 let (Some(name), Some(value)) = (
                     required(path, comparison, "parameterRef", diagnostics),
                     required(path, comparison, "value", diagnostics),
@@ -2491,6 +2509,89 @@ mod tests {
     }
 
     #[test]
+    fn restriction_comparison_lists_and_operators() {
+        let fixture = include_str!("../../../phase0/xtce-restrictions.xtce");
+        let lists = fixture
+            .replace(
+                "<Comparison parameterRef=\"PKTID\" value=\"0x05\" comparisonOperator=\"==\"/>",
+                "<ComparisonList><Comparison parameterRef=\"PKTID\" value=\"0x05\" comparisonOperator=\"==\"/></ComparisonList>",
+            )
+            .replace(
+                "<Comparison parameterRef=\"OP\" value=\"7\"/>",
+                "<ComparisonList><Comparison parameterRef=\"OP\" value=\"7\"/></ComparisonList>",
+            );
+        let result = parse(Path::new("lists.xtce"), &lists, "INST");
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        for (kind, id) in [(PacketKind::Telemetry, "5"), (PacketKind::Command, "7")] {
+            let item = &result
+                .packets
+                .iter()
+                .find(|packet| packet.kind == kind)
+                .unwrap()
+                .items[0];
+            assert_eq!(item.id_value.as_deref(), Some(id));
+        }
+
+        let unsupported = fixture.replace("comparisonOperator=\"==\"", "comparisonOperator=\"!=\"");
+        let result = parse(Path::new("operator.xtce"), &unsupported, "INST");
+        let error = result
+            .diagnostics
+            .iter()
+            .find(|error| {
+                error
+                    .message
+                    .contains("unsupported XTCE comparison operator '!='")
+            })
+            .unwrap();
+        assert_eq!(error.location.path, Path::new("operator.xtce"));
+        assert_eq!(error.location.line, 10);
+        assert!(result.packets.is_empty());
+    }
+
+    #[test]
+    fn dynamic_layout_constructs_are_diagnosed_at_source() {
+        let dynamic = "<DynamicValue><ParameterInstanceRef parameterRef=\"SIZE\"/></DynamicValue>";
+        let cases = [
+            (
+                include_str!("../../../phase0/xtce-offsets.xtce")
+                    .replace("<FixedValue>24</FixedValue>", dynamic),
+                13,
+            ),
+            (
+                include_str!("../../../phase0/xtce-array.xtce").replacen(
+                    "<FixedValue>3</FixedValue>",
+                    dynamic,
+                    1,
+                ),
+                24,
+            ),
+            (
+                include_str!("../../../phase0/xtce-strings.xtce").replacen(
+                    "<Fixed><FixedValue>32</FixedValue></Fixed>",
+                    dynamic,
+                    1,
+                ),
+                5,
+            ),
+        ];
+        for (source, line) in cases {
+            let result = parse(Path::new("dynamic.xtce"), &source, "INST");
+            let error = result
+                .diagnostics
+                .iter()
+                .find(|error| {
+                    error
+                        .message
+                        .contains("unsupported XTCE element 'DynamicValue'")
+                })
+                .unwrap_or_else(|| panic!("{:?}", result.diagnostics));
+            assert_eq!(error.location.path, Path::new("dynamic.xtce"));
+            assert_eq!(error.location.line, line);
+            assert!(result.packets.is_empty());
+        }
+    }
+
+    #[test]
     fn fixed_entry_offsets_match_ruby_reference() {
         let result = parse(
             Path::new("offsets.xtce"),
@@ -2708,7 +2809,7 @@ mod tests {
         let cases: Vec<serde_json::Value> =
             serde_json::from_str(include_str!("../../../corpus/golden/xtce_diagnostics.json"))
                 .unwrap();
-        assert_eq!(cases.len(), 9);
+        assert_eq!(cases.len(), 14);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let source = case["source"].as_str().unwrap();
@@ -2722,6 +2823,12 @@ mod tests {
                 "missing_base_command" => ("BaseMetaCommand 'MISSING' not found", 2, 3),
                 "missing_array_argument" => ("parameterRef 'MISSING' not found", 2, 3),
                 "missing_array_argument_type" => ("arrayTypeRef 'MISSING' not found", 2, 3),
+                "invalid_polynomial_exponent" | "invalid_polynomial_coefficient" => {
+                    ("invalid or unsupported XTCE polynomial term", 2, 3)
+                }
+                "invalid_alarm_value" => ("invalid XTCE alarm value 'bad'", 2, 3),
+                "invalid_enumeration_value" => ("invalid XTCE enumeration value 'bad'", 2, 3),
+                "invalid_fixed_size" => ("invalid XTCE fixed size", 2, 3),
                 "malformed_xml" => ("invalid XTCE XML", 3, 1),
                 _ => panic!("unexpected case: {name}"),
             };

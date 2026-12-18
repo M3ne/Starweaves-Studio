@@ -37,6 +37,8 @@
 - [x] Compare fixed command arrays, base commands and argument assignments with Ruby.
 - [x] Compare enumerations, units, fixed strings and binary fields, and integer container restrictions with Ruby.
 - [x] Compare fixed entry offsets and mixed and inherited byte orders with Ruby.
+- [x] Compare direct integer equality restrictions and selected malformed XTCE values with Ruby.
+- [x] Check source-located diagnostics for unsupported dynamic XTCE sizes and offsets.
 - [x] Compare malformed XTCE XML and missing-reference diagnostics with Ruby.
 - [x] Compare additional malformed packet declarations and unknown keywords against Ruby.
 - [] Remaining configuration differences: XTCE, cross-target group order, fixture comparisons and unsupported templates.

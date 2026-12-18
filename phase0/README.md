@@ -49,7 +49,8 @@ The XTCE references cover scalar telemetry and commands, enumerations, units,
 fixed strings and binary data, polynomial calibration, static alarms, fixed
 arrays and entry offsets, inherited containers and commands, integer
 restrictions, and mixed and inherited byte orders.
-XTCE diagnostic cases capture malformed XML and missing references.
+XTCE diagnostic cases capture malformed XML, missing references, and invalid
+calibrator, alarm, enumeration and fixed-size values.
 The Rust loader supports these subsets but not all XTCE constructs.
 
 The generated packet log uses hostname `phase0` and fixed packet timestamps,
