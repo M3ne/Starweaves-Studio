@@ -89,6 +89,19 @@ try {
         (($targetOrderSnapshot -join "`n") + "`n"),
         (New-Object System.Text.UTF8Encoding($false))
     )
+    $targetFilenameSnapshot = docker run --rm --entrypoint ruby $image /phase0/target-filenames.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate target filename reference"
+    }
+    $targetFilename = $targetFilenameSnapshot | ConvertFrom-Json
+    if (@($targetFilename.cases).Count -ne 13) {
+        throw "Invalid target filename reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "target_filenames.json"),
+        (($targetFilenameSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
     $conversionOverrideSnapshot = docker run --rm --entrypoint ruby $image /phase0/conversion-overrides.rb
     if ($LASTEXITCODE -ne 0) {
         throw "Could not generate generic conversion override reference"

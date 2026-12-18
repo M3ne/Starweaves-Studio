@@ -1984,13 +1984,7 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
 
     for name in &config.target_order {
         let target = &config.targets[name];
-        let source_target = config
-            .system
-            .targets
-            .iter()
-            .find(|declaration| declaration.substitute_name.as_deref() == Some(name.as_str()))
-            .map(|declaration| declaration.name.as_str())
-            .unwrap_or(name);
+        let source_target = target.original_name.as_str();
         let cmd_tlm_directory = target.directory.join("cmd_tlm");
         let mut packet_files = Vec::new();
 

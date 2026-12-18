@@ -22,7 +22,10 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   and target-local tool configuration. Simple tool `render` partials are
   expanded with the included file's source location; their basenames must
   begin with an underscore. `ProjectConfig.target_order` preserves effective
-  declaration and automatic-discovery order for packet loading.
+  declaration and automatic-discovery order for packet loading. Each
+  `DECLARE_TARGET` can select its own target configuration filename, including
+  for aliases; relative filenames are resolved from the original target
+  directory. An explicitly named missing file is diagnosed at the declaration.
 - A `SYSTEM` target is created implicitly if no effective target has that
   name. Existing target configuration, packet definitions and tools are
   loaded from its directory. Like Ruby, a target directory can exist without
@@ -230,9 +233,6 @@ dependency.
 4. Extend source-location checks to remaining malformed and unsupported inputs,
    and decide/document support for remaining project template constructs and
    tool semantics.
-5. Honor the optional target filename in `DECLARE_TARGET`, including aliased
-   targets, and compare the resulting load behavior with Ruby. The current
-   loader uses `target.txt`.
 
 XTCE work is tracked separately in [TODO_XTCE.md](../../TODO_XTCE.md).
 

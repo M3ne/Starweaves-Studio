@@ -22,6 +22,7 @@ COPY phase0/system-meta.rb /phase0/system-meta.rb
 COPY phase0/packet-diagnostics.rb /phase0/packet-diagnostics.rb
 COPY phase0/limits-group-files.rb /phase0/limits-group-files.rb
 COPY phase0/limits-group-target-order.rb /phase0/limits-group-target-order.rb
+COPY phase0/target-filenames.rb /phase0/target-filenames.rb
 COPY phase0/conversion-overrides.rb /phase0/conversion-overrides.rb
 COPY phase0/xtce-basic.rb /phase0/xtce-basic.rb
 COPY phase0/xtce-basic.xtce /phase0/xtce-basic.xtce

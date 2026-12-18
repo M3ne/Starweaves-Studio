@@ -1331,6 +1331,7 @@ fn limits_groups_follow_explicit_target_declaration_order() {
         )
         .unwrap();
     }
+
     let system_packets = root.join("targets").join("SYSTEM").join("cmd_tlm");
     fs::create_dir_all(&system_packets).unwrap();
     fs::write(system_packets.join("meta.txt"), "TELEMETRY SYSTEM META BIG_ENDIAN\n  APPEND_ID_ITEM PKTID 8 UINT 1\n  APPEND_ITEM CONFIG 256 STRING\n  APPEND_ITEM COSMOS_VERSION 240 STRING\n  APPEND_ITEM USER_VERSION 240 STRING\n  APPEND_ITEM RUBY_VERSION 240 STRING\n").unwrap();
@@ -1417,4 +1418,117 @@ fn limits_groups_follow_explicit_target_declaration_order() {
             reference[name]["groups"]["SHARED"]
         );
     }
+}
+
+#[test]
+fn declared_target_filenames_and_aliases_match_ruby() {
+    let reference: serde_json::Value =
+        serde_json::from_str(include_str!("../../../corpus/golden/target_filenames.json")).unwrap();
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "starweaves-target-filenames-{}-{nonce}",
+        std::process::id()
+    ));
+    for (name, source) in reference["files"].as_object().unwrap() {
+        let path = name
+            .split('/')
+            .fold(root.clone(), |path, part| path.join(part));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source.as_str().unwrap()).unwrap();
+    }
+    fs::create_dir_all(root.join("targets").join("EMPTY")).unwrap();
+    let system = root.join("system").join("system.txt");
+    fs::create_dir_all(system.parent().unwrap()).unwrap();
+    for case in reference["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        fs::write(&system, case["system"].as_str().unwrap()).unwrap();
+        let loaded = load_project_model(&root);
+        if !case["error"].is_null() {
+            let (message, path, column) = match name {
+                "missing_custom" => (
+                    "target file 'missing.txt' for target 'OTHER' does not exist",
+                    system.clone(),
+                    1,
+                ),
+                "invalid_custom" => (
+                    "unknown target keyword 'UNKNOWN_FIELD'",
+                    root.join("targets").join("INST").join("bad.txt"),
+                    3,
+                ),
+                _ => panic!("unexpected failing case {name}"),
+            };
+            let diagnostic = loaded
+                .diagnostics
+                .iter()
+                .find(|error| error.message.contains(message))
+                .unwrap_or_else(|| panic!("{name}: {:?}", loaded.diagnostics));
+            assert_eq!(diagnostic.location.path, path, "{name}");
+            assert_eq!(
+                (diagnostic.location.line, diagnostic.location.column),
+                (1, column),
+                "{name}"
+            );
+            if name == "missing_custom" {
+                assert!(!loaded.project.unwrap().targets.contains_key("OTHER"));
+            }
+            continue;
+        }
+        assert!(
+            loaded.diagnostics.is_empty(),
+            "{name}: {:?}",
+            loaded.diagnostics
+        );
+        let project = loaded.project.unwrap();
+        let actual: Vec<_> = project
+            .config
+            .target_order
+            .iter()
+            .filter(|target| *target != "SYSTEM")
+            .map(|name| {
+                let target = &project.targets[name];
+                let filename = target.config.path.as_ref().map(|path| {
+                    path.strip_prefix(&target.config.directory)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                });
+                let packet_names = |kind| {
+                    let mut names: Vec<_> = target
+                        .packets
+                        .iter()
+                        .filter(|packet| packet.kind == kind)
+                        .map(|packet| packet.name.as_str())
+                        .collect();
+                    names.sort_unstable();
+                    names
+                };
+                serde_json::json!({
+                    "name": name,
+                    "filename": filename,
+                    "packets": {
+                        "telemetry": packet_names(PacketKind::Telemetry),
+                        "command": packet_names(PacketKind::Command)
+                    }
+                })
+            })
+            .collect();
+        assert_eq!(serde_json::json!(actual), case["targets"], "{name}");
+        for target in project
+            .config
+            .targets
+            .values()
+            .filter(|target| target.path.is_some())
+        {
+            assert!(target.directory.ends_with(&target.original_name), "{name}");
+            assert_eq!(
+                target.location.path,
+                *target.path.as_ref().unwrap(),
+                "{name}"
+            );
+        }
+    }
+    fs::remove_dir_all(&root).expect("remove isolated project");
 }

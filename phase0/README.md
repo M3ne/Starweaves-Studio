@@ -46,6 +46,8 @@ Ruby's duplicate-item behavior.
 The `phase0/limits-group-files.rb` reference captures groups spanning packet
 files and mixed packet/group content. `phase0/limits-group-target-order.rb`
 compares explicit, automatically discovered and aliased target order.
+The `phase0/target-filenames.rb` reference covers default and custom target
+files, separate aliases, target replacement and missing or invalid files.
 The `phase0/conversion-overrides.rb` reference captures generic conversion
 overrides.
 The XTCE references cover scalar telemetry and commands, enumerations, units,

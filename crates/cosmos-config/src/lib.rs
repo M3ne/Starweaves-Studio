@@ -1,7 +1,7 @@
 //! Project discovery and source-located configuration parsing.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -242,6 +242,7 @@ fn arity(statement: &ConfigStatement, minimum: usize, maximum: Option<usize>) ->
 pub struct TargetDeclaration {
     pub name: String,
     pub substitute_name: Option<String>,
+    pub filename: Option<String>,
     pub location: SourceLocation,
 }
 
@@ -255,6 +256,7 @@ pub struct SystemConfig {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TargetConfig {
     pub name: String,
+    pub original_name: String,
     pub path: Option<PathBuf>,
     pub directory: PathBuf,
     pub location: SourceLocation,
@@ -272,12 +274,14 @@ pub enum TargetOrigin {
 
 fn target_without_file(
     name: &str,
+    original_name: &str,
     directory: PathBuf,
     location: SourceLocation,
     origin: TargetOrigin,
 ) -> TargetConfig {
     TargetConfig {
         name: name.to_string(),
+        original_name: original_name.to_string(),
         path: None,
         directory,
         location,
@@ -565,6 +569,15 @@ fn parse_system(path: &Path, document: ConfigDocument) -> (SystemConfig, Vec<Dia
                             && !value.eq_ignore_ascii_case("null")
                     })
                     .cloned(),
+                filename: statement
+                    .arguments
+                    .get(2)
+                    .filter(|value| {
+                        !value.is_empty()
+                            && !value.eq_ignore_ascii_case("nil")
+                            && !value.eq_ignore_ascii_case("null")
+                    })
+                    .cloned(),
                 location: statement.location.clone(),
             });
         }
@@ -596,6 +609,8 @@ fn is_known_target_keyword(keyword: &str) -> bool {
 
 fn parse_target(
     name: &str,
+    original_name: &str,
+    directory: &Path,
     path: &Path,
     document: ConfigDocument,
 ) -> (TargetConfig, Vec<Diagnostic>) {
@@ -635,11 +650,9 @@ fn parse_target(
     (
         TargetConfig {
             name: name.to_string(),
+            original_name: original_name.to_string(),
             path: Some(path.to_path_buf()),
-            directory: path
-                .parent()
-                .unwrap_or_else(|| Path::new("."))
-                .to_path_buf(),
+            directory: directory.to_path_buf(),
             location: SourceLocation {
                 path: path.to_path_buf(),
                 line: 1,
@@ -1186,6 +1199,90 @@ fn collect_tool_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Re
     Ok(())
 }
 
+fn load_target(
+    config_root: &Path,
+    original_name: &str,
+    name: &str,
+    filename: Option<&str>,
+    location: &SourceLocation,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<TargetConfig> {
+    let directory = config_root.join("targets").join(original_name);
+    let relative_name = filename
+        .unwrap_or("target.txt")
+        .trim_start_matches(&['/', '\\'][..]);
+    let relative_path = Path::new(relative_name);
+    if relative_path
+        .components()
+        .any(|component| matches!(component, std::path::Component::Prefix(_)))
+    {
+        diagnostics.push(error("unsupported target filename", location.clone()));
+        return None;
+    }
+    let target_path = directory.join(relative_path);
+    if !directory.is_dir() {
+        diagnostics.push(error(
+            format!("target '{original_name}' has no target.txt"),
+            SourceLocation {
+                path: target_path,
+                line: 1,
+                column: 1,
+            },
+        ));
+        return None;
+    }
+    match fs::metadata(&target_path) {
+        Ok(metadata) if metadata.is_file() => {
+            let document = read_document(&target_path, diagnostics);
+            let (target, mut target_diagnostics) =
+                parse_target(name, original_name, &directory, &target_path, document);
+            diagnostics.append(&mut target_diagnostics);
+            Some(target)
+        }
+        Err(exception)
+            if exception.kind() == std::io::ErrorKind::NotFound && filename.is_none() =>
+        {
+            Some(target_without_file(
+                name,
+                original_name,
+                directory,
+                location.clone(),
+                TargetOrigin::Configured,
+            ))
+        }
+        Err(exception) if exception.kind() == std::io::ErrorKind::NotFound => {
+            diagnostics.push(error(
+                format!(
+                    "target file '{}' for target '{name}' does not exist",
+                    filename.unwrap()
+                ),
+                location.clone(),
+            ));
+            None
+        }
+        Ok(_) => {
+            diagnostics.push(error(
+                format!(
+                    "target configuration '{}' is not a file",
+                    target_path.display()
+                ),
+                location.clone(),
+            ));
+            None
+        }
+        Err(exception) => {
+            diagnostics.push(error(
+                format!(
+                    "cannot inspect target configuration '{}': {exception}",
+                    target_path.display()
+                ),
+                location.clone(),
+            ));
+            None
+        }
+    }
+}
+
 pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
     let root = root.as_ref();
     let mut diagnostics = Vec::new();
@@ -1210,7 +1307,6 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
     diagnostics.append(&mut system_diagnostics);
 
     let mut targets = HashMap::new();
-    let mut target_names = Vec::new();
     let mut discovered_names = Vec::new();
     if let Some(declaration) = system
         .statements
@@ -1244,77 +1340,7 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
     }
     discovered_names.sort();
     discovered_names.dedup();
-    target_names.extend(discovered_names.iter().cloned());
-    for declaration in &system.targets {
-        target_names.push(declaration.name.clone());
-    }
-
-    target_names.sort();
-    target_names.dedup();
-    for name in target_names {
-        let directory = config_root.join("targets").join(&name);
-        let target_path = directory.join("target.txt");
-        if !target_path.is_file() {
-            if directory.is_dir() && !target_path.exists() {
-                let location = system
-                    .targets
-                    .iter()
-                    .find(|declaration| declaration.name == name)
-                    .map(|declaration| &declaration.location)
-                    .or_else(|| {
-                        system
-                            .statements
-                            .iter()
-                            .find(|statement| statement.keyword == "AUTO_DECLARE_TARGETS")
-                            .map(|statement| &statement.location)
-                    })
-                    .expect("target was declared or discovered")
-                    .clone();
-                targets.insert(
-                    name.clone(),
-                    target_without_file(&name, directory, location, TargetOrigin::Configured),
-                );
-                continue;
-            }
-            diagnostics.push(error(
-                format!("target '{name}' has no target.txt"),
-                SourceLocation {
-                    path: target_path,
-                    line: 1,
-                    column: 1,
-                },
-            ));
-            continue;
-        }
-        let document = read_document(&target_path, &mut diagnostics);
-        let (target, mut target_diagnostics) = parse_target(&name, &target_path, document);
-        diagnostics.append(&mut target_diagnostics);
-        targets.insert(name, target);
-    }
-
-    for declaration in &system.targets {
-        let Some(alias) = declaration.substitute_name.as_ref() else {
-            continue;
-        };
-        if targets.contains_key(alias) {
-            diagnostics.push(error(
-                format!("target alias '{alias}' is declared more than once"),
-                declaration.location.clone(),
-            ));
-            continue;
-        }
-        let Some(mut target) = targets.get(&declaration.name).cloned() else {
-            continue;
-        };
-        target.name = alias.clone();
-        if target.path.is_none() {
-            target.location = declaration.location.clone();
-        }
-        targets.insert(alias.clone(), target);
-    }
-
     let mut target_order = Vec::new();
-    let mut declared_sources = HashSet::new();
     for statement in &system.statements {
         match statement.keyword.as_str() {
             "DECLARE_TARGET" => {
@@ -1323,32 +1349,50 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
                     .iter()
                     .find(|target| target.location == statement.location)
                 {
-                    declared_sources.insert(declaration.name.as_str());
                     let name = declaration
                         .substitute_name
                         .as_deref()
                         .unwrap_or(&declaration.name);
-                    if targets.contains_key(name) && !target_order.iter().any(|entry| entry == name)
-                    {
-                        target_order.push(name.to_string());
+                    if let Some(target) = load_target(
+                        &config_root,
+                        &declaration.name,
+                        name,
+                        declaration.filename.as_deref(),
+                        &declaration.location,
+                        &mut diagnostics,
+                    ) {
+                        if !targets.contains_key(name) {
+                            target_order.push(name.to_string());
+                        }
+                        targets.insert(name.to_string(), target);
                     }
                 }
             }
             "AUTO_DECLARE_TARGETS" => {
                 for name in &discovered_names {
-                    if !declared_sources.contains(name.as_str())
-                        && targets.contains_key(name)
-                        && !target_order.contains(name)
+                    if !targets
+                        .values()
+                        .any(|target: &TargetConfig| target.original_name == *name)
                     {
-                        target_order.push(name.clone());
+                        if let Some(target) = load_target(
+                            &config_root,
+                            name,
+                            name,
+                            None,
+                            &statement.location,
+                            &mut diagnostics,
+                        ) {
+                            if !targets.contains_key(name) {
+                                target_order.push(name.clone());
+                            }
+                            targets.insert(name.clone(), target);
+                        }
                     }
                 }
             }
             _ => {}
         }
     }
-    targets.retain(|name, _| target_order.contains(name));
-
     if !targets.contains_key("SYSTEM") {
         let directory = config_root.join("targets").join("SYSTEM");
         let target_path = directory.join("target.txt");
@@ -1359,11 +1403,13 @@ pub fn load_project(root: impl AsRef<Path>) -> ProjectLoad {
         };
         let mut target = if target_path.exists() {
             let document = read_document(&target_path, &mut diagnostics);
-            let (target, mut target_diagnostics) = parse_target("SYSTEM", &target_path, document);
+            let (target, mut target_diagnostics) =
+                parse_target("SYSTEM", "SYSTEM", &directory, &target_path, document);
             diagnostics.append(&mut target_diagnostics);
             target
         } else {
             target_without_file(
+                "SYSTEM",
                 "SYSTEM",
                 directory,
                 location.clone(),
@@ -1490,6 +1536,8 @@ mod tests {
         );
         let (_, target) = parse_target(
             "INST",
+            "INST",
+            Path::new("."),
             Path::new("target.txt"),
             parse_document("target.txt", "  COMMANDS\n"),
         );
