@@ -1214,6 +1214,63 @@ fn parse_integer_literal(value: &str) -> Option<i128> {
     }
 }
 
+fn parse_limits_persistence(value: &str) -> Option<i128> {
+    let value = value.trim();
+    let (negative, value) = match value.as_bytes().first() {
+        Some(b'-') => (true, &value[1..]),
+        Some(b'+') => (false, &value[1..]),
+        _ => (false, value),
+    };
+    let (radix, digits) = if let Some(value) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        (16, value)
+    } else if let Some(value) = value
+        .strip_prefix("0b")
+        .or_else(|| value.strip_prefix("0B"))
+    {
+        (2, value)
+    } else if let Some(value) = value
+        .strip_prefix("0o")
+        .or_else(|| value.strip_prefix("0O"))
+    {
+        (8, value)
+    } else if let Some(value) = value
+        .strip_prefix("0d")
+        .or_else(|| value.strip_prefix("0D"))
+    {
+        (10, value)
+    } else if value.len() > 1 && value.starts_with('0') {
+        (8, value)
+    } else {
+        (10, value)
+    };
+    let mut magnitude = 0u128;
+    let mut previous_digit = false;
+    let mut has_digit = false;
+    for character in digits.chars() {
+        if character == '_' && previous_digit {
+            previous_digit = false;
+            continue;
+        }
+        let digit = character.to_digit(radix)?;
+        magnitude = magnitude
+            .checked_mul(u128::from(radix))?
+            .checked_add(u128::from(digit))?;
+        previous_digit = true;
+        has_digit = true;
+    }
+    if !has_digit || !previous_digit {
+        return None;
+    }
+    if negative && magnitude > 0 {
+        Some(-1 - i128::try_from(magnitude - 1).ok()?)
+    } else {
+        i128::try_from(magnitude).ok()
+    }
+}
+
 fn parse_item_metadata(
     item: &mut ItemDefinition,
     packet_kind: PacketKind,
@@ -1224,6 +1281,10 @@ fn parse_item_metadata(
         let invalid = |message: String| diagnostic(message, statement.location.clone());
         match statement.keyword.as_str() {
             "STATE" => {
+                if !item.limits.is_empty() {
+                    diagnostics.push(invalid("items with LIMITS cannot define STATE".to_string()));
+                    continue;
+                }
                 if statement.arguments.len() < 2 {
                     diagnostics.push(invalid("STATE requires a name and value".to_string()));
                     continue;
@@ -1250,6 +1311,16 @@ fn parse_item_metadata(
                 });
             }
             "LIMITS" => {
+                if !item.states.is_empty() {
+                    diagnostics.push(invalid("items with STATE cannot define LIMITS".to_string()));
+                    continue;
+                }
+                if packet_kind != PacketKind::Telemetry {
+                    diagnostics.push(invalid(
+                        "LIMITS only applies to telemetry items".to_string(),
+                    ));
+                    continue;
+                }
                 if statement.arguments.len() < 4 {
                     diagnostics.push(invalid(
                         "LIMITS requires a name, persistence, enabled flag, and thresholds"
@@ -1259,13 +1330,16 @@ fn parse_item_metadata(
                 }
                 let thresholds = &statement.arguments[3..];
                 let enabled = statement.arguments[2].to_ascii_uppercase();
+                let persistence = parse_limits_persistence(&statement.arguments[1]);
+                let values = thresholds
+                    .iter()
+                    .map(|threshold| threshold.parse::<f64>())
+                    .collect::<Result<Vec<_>, _>>();
                 if !matches!(thresholds.len(), 4 | 6)
-                    || thresholds.iter().any(|threshold| {
-                        threshold
-                            .parse::<f64>()
-                            .map_or(true, |value| !value.is_finite())
-                    })
-                    || statement.arguments[1].parse::<usize>().is_err()
+                    || values
+                        .as_ref()
+                        .map_or(true, |values| values.iter().any(|value| !value.is_finite()))
+                    || persistence.is_none()
                     || !matches!(enabled.as_str(), "ENABLED" | "DISABLED")
                 {
                     diagnostics.push(invalid(
@@ -1273,9 +1347,33 @@ fn parse_item_metadata(
                     ));
                     continue;
                 }
+                let values = values.expect("validated threshold values");
+                if values[0] > values[1] || values[1] >= values[2] || values[2] > values[3] {
+                    diagnostics.push(invalid(
+                        "LIMITS yellow thresholds must be ordered within red thresholds"
+                            .to_string(),
+                    ));
+                    continue;
+                }
+                if values.len() == 6
+                    && (values[1] > values[4] || values[4] >= values[5] || values[5] > values[2])
+                {
+                    diagnostics.push(invalid(
+                        "LIMITS green thresholds must be ordered within yellow thresholds"
+                            .to_string(),
+                    ));
+                    continue;
+                }
+                let name = statement.arguments[0].to_ascii_uppercase();
+                if name != "DEFAULT" && !item.limits.iter().any(|limits| limits.name == "DEFAULT") {
+                    diagnostics.push(invalid(
+                        "DEFAULT limits set must be defined first".to_string(),
+                    ));
+                    continue;
+                }
                 item.limits.push(LimitSetDefinition {
-                    name: statement.arguments[0].to_ascii_uppercase(),
-                    persistence: statement.arguments[1].clone(),
+                    name,
+                    persistence: persistence.expect("validated persistence").to_string(),
                     enabled,
                     thresholds: thresholds.to_vec(),
                     location: statement.location.clone(),
@@ -3944,6 +4042,90 @@ mod tests {
     }
 
     #[test]
+    fn limits_persistence_checks_integer_boundaries() {
+        assert_eq!(
+            parse_limits_persistence(&i128::MIN.to_string()),
+            Some(i128::MIN)
+        );
+        assert_eq!(
+            parse_limits_persistence(&i128::MAX.to_string()),
+            Some(i128::MAX)
+        );
+        assert_eq!(
+            parse_limits_persistence("170141183460469231731687303715884105728"),
+            None
+        );
+        assert_eq!(
+            parse_limits_persistence("-170141183460469231731687303715884105729"),
+            None
+        );
+        for value in ["0x_2", "1__0", "1_", "08", "0x", "+"] {
+            assert_eq!(parse_limits_persistence(value), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn limits_declarations_match_ruby_reference() {
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../corpus/golden/limits_diagnostics.json"
+        ))
+        .unwrap();
+        assert_eq!(cases.len(), 22);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let result = parse_packet_file("limits.txt", case["source"].as_str().unwrap());
+            if case["error"].is_null() {
+                assert!(
+                    result.diagnostics.is_empty(),
+                    "{name}: {:?}",
+                    result.diagnostics
+                );
+                let limits = &result.packets[0].items[0].limits[0];
+                let actual = serde_json::json!({
+                    "values": { &limits.name: limits.thresholds.iter().map(|value| value.parse::<f64>().unwrap()).collect::<Vec<_>>() },
+                    "enabled": limits.enabled == "ENABLED",
+                    "persistence": limits.persistence.parse::<i128>().unwrap(),
+                });
+                assert_eq!(actual, case["limits"], "{name}");
+            } else {
+                let expected = match name {
+                    "nondefault_first" => "DEFAULT limits set must be defined first",
+                    "bad_red_low" | "equal_yellow" | "bad_red_high" => "yellow thresholds",
+                    "green_outside" | "equal_green" => "green thresholds",
+                    "one_green"
+                    | "invalid_number"
+                    | "bad_enabled"
+                    | "bad_persistence"
+                    | "invalid_octal_persistence"
+                    | "invalid_underscored_persistence" => {
+                        "invalid persistence, enable state, or thresholds"
+                    }
+                    "state_before_limits" => "items with STATE cannot define LIMITS",
+                    "limits_before_state" => "items with LIMITS cannot define STATE",
+                    "command_limits" => "LIMITS only applies to telemetry items",
+                    _ => panic!("unexpected case: {name}"),
+                };
+                assert_eq!(
+                    case["error"]["class"], "Cosmos::ConfigParser::Error",
+                    "{name}"
+                );
+                let error = result
+                    .diagnostics
+                    .iter()
+                    .find(|error| error.message.contains(expected))
+                    .unwrap_or_else(|| panic!("{name}: {:?}", result.diagnostics));
+                assert_eq!(error.location.path, Path::new("limits.txt"));
+                assert_eq!(
+                    error.location.line as u64,
+                    case["error"]["line"].as_u64().unwrap(),
+                    "{name}"
+                );
+                assert_eq!(error.location.column, 5, "{name}");
+            }
+        }
+    }
+
+    #[test]
     fn packet_diagnostics_compare_with_ruby_cases() {
         let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
             "../../../corpus/golden/packet_diagnostic_cases.json"
@@ -4129,18 +4311,19 @@ mod tests {
             "telemetry.txt",
             "TELEMETRY INST STATUS BIG_ENDIAN \"Status\"\n\
              APPEND_ITEM TEMP 16 UINT \"Temperature\"\n\
-               STATE OK 0 GREEN\n\
                LIMITS DEFAULT 1 ENABLED -10 -5 5 10\n\
                POLY_READ_CONVERSION -100.0 0.00305\n\
                UNITS CELSIUS C\n\
                FORMAT_STRING \"%0.3f\"\n\
+            APPEND_ITEM STATUS 8 UINT\n\
+              STATE OK 0 GREEN\n\
              COMMAND INST SET BIG_ENDIAN \"Set value\"\n\
                APPEND_PARAMETER VALUE 8 UINT 0 10 5 \"Value\"\n",
         );
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         let telemetry = &result.packets[0];
         let temp = &telemetry.items[0];
-        assert_eq!(temp.states[0].name, "OK");
+        assert_eq!(telemetry.items[1].states[0].name, "OK");
         assert_eq!(temp.limits[0].thresholds, ["-10", "-5", "5", "10"]);
         assert_eq!(temp.units.as_ref().unwrap().abbreviation, "C");
         assert_eq!(temp.format_string.as_deref(), Some("%0.3f"));

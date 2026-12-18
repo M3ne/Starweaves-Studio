@@ -33,6 +33,7 @@
 - [x] Compare cross-target limits-group ordering for explicit, automatic and aliased targets with Ruby.
 - [x] Preserve generic conversion override bodies and compare them with Ruby.
 - [x] Diagnose unterminated quotes without creating items from partial tokens.
+- [x] Compare selected limits declaration validation and persistence formats with Ruby.
 - [x] Support the optional target filename in `DECLARE_TARGET` and compare it with Ruby, including aliases.
 - [x] Capture a basic Ruby XTCE reference fixture.
 - [x] Load basic scalar XTCE telemetry and compare the reference fixture with Ruby.

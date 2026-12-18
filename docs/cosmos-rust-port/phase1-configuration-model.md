@@ -194,6 +194,11 @@ compared with Ruby's `to_config` output, including projected defaults for the
 fixture's statistics and watermark processors. Limits and processors are not
 executed by the Rust model.
 
+Additional Ruby-backed cases cover threshold ordering, missing default sets,
+conflicting states, command limits and selected persistence formats. Persistence
+is limited to the model's `i128` range; Ruby integers are arbitrary precision.
+Other numeric formats and diagnostics are not exhaustively compared.
+
 Limits response classes and arguments are also compared with Ruby snapshots.
 Separate cases cover responses without limits, quoted arguments and replacement.
 Arguments are compared with the response class's `to_config` output, which may
@@ -224,8 +229,8 @@ dependency.
 
 1. Extend baseline comparisons to custom response and processor classes and
    other model fields. Extend conversion coverage to custom classes.
-   Differentially validate limits
-   declaration rules and diagnostics, including threshold ordering.
+   Extend limits declaration and diagnostic comparisons, including numeric
+   formats not covered by the current cases.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
 3. Expand generated and overridden object comparisons beyond the covered

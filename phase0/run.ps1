@@ -63,6 +63,19 @@ try {
         (($diagnosticSnapshot -join "`n") + "`n"),
         (New-Object System.Text.UTF8Encoding($false))
     )
+    $limitsSnapshot = docker run --rm --entrypoint ruby $image /phase0/limits-diagnostics.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate limits diagnostic cases"
+    }
+    $limitsCases = $limitsSnapshot | ConvertFrom-Json
+    if (@($limitsCases).Count -ne 22) {
+        throw "Invalid limits diagnostic cases"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "limits_diagnostics.json"),
+        (($limitsSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
     $groupSnapshot = docker run --rm --entrypoint ruby $image /phase0/limits-group-files.rb
     if ($LASTEXITCODE -ne 0) {
         throw "Could not generate cross-file limits group cases"

@@ -43,6 +43,8 @@ The `phase0/system-meta.rb` cases capture the Ruby fallback for missing or
 invalid metadata telemetry, command conflicts, and selected overrides.
 The `phase0/packet-diagnostics.rb` cases capture malformed packet errors and
 Ruby's duplicate-item behavior.
+The `phase0/limits-diagnostics.rb` cases compare limits declaration validation,
+numeric persistence formats, and diagnostic locations with Ruby.
 The `phase0/limits-group-files.rb` reference captures groups spanning packet
 files and mixed packet/group content. `phase0/limits-group-target-order.rb`
 compares explicit, automatically discovered and aliased target order.
