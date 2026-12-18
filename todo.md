@@ -32,5 +32,11 @@
 - [x] Compare duplicate-item replacement and limits groups across packet files with Ruby.
 - [x] Capture a basic Ruby XTCE reference fixture.
 - [x] Load basic scalar XTCE telemetry and compare the reference fixture with Ruby.
+- [x] Compare scalar XTCE commands, polynomial calibration and static alarm limits with Ruby.
+- [x] Compare fixed telemetry arrays and simple base-container inheritance with Ruby.
+- [x] Compare fixed command arrays, base commands and argument assignments with Ruby.
+- [x] Compare enumerations, units, fixed strings and binary fields, and integer container restrictions with Ruby.
+- [x] Compare fixed entry offsets and mixed and inherited byte orders with Ruby.
+- [x] Compare malformed XTCE XML and missing-reference diagnostics with Ruby.
 - [x] Compare additional malformed packet declarations and unknown keywords against Ruby.
 - [] Remaining configuration differences: XTCE, cross-target group order, fixture comparisons and unsupported templates.

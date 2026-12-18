@@ -1,0 +1,1 @@
+{"telemetry":{"states":{"OFF":0,"ON":1},"units":"deg/s^-1","units_full":"Degrees/Seconds","description":"Operating mode"},"commands":[{"name":"DEFAULT","states":{"OFF":0,"ON":1},"default":1,"id_value":null},{"name":"SET","states":{"OFF":0,"ON":1},"default":0,"id_value":0}]}

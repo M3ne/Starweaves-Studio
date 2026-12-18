@@ -89,6 +89,136 @@ try {
         (($xtceSnapshot -join "`n") + "`n"),
         (New-Object System.Text.UTF8Encoding($false))
     )
+    $xtceCommandSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-command.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE command reference"
+    }
+    $xtceCommand = $xtceCommandSnapshot | ConvertFrom-Json
+    if ($xtceCommand.target -ne "INST" -or $xtceCommand.name -ne "SET" -or @($xtceCommand.items).Count -ne 3) {
+        throw "Invalid XTCE command reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_command.json"),
+        (($xtceCommandSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceCalibrationSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-calibration.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE calibration reference"
+    }
+    $xtceCalibration = $xtceCalibrationSnapshot | ConvertFrom-Json
+    if (@($xtceCalibration.telemetry.limits).Count -ne 4 -or @($xtceCalibration.command.coefficients).Count -ne 2) {
+        throw "Invalid XTCE calibration reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_calibration.json"),
+        (($xtceCalibrationSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceArraySnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-array.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE array reference"
+    }
+    $xtceArray = $xtceArraySnapshot | ConvertFrom-Json
+    if (@($xtceArray.packets).Count -ne 1 -or @($xtceArray.items).Count -ne 2) {
+        throw "Invalid XTCE array reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_array.json"),
+        (($xtceArraySnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceDiagnosticsSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-diagnostics.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE diagnostic reference"
+    }
+    $xtceDiagnostics = $xtceDiagnosticsSnapshot | ConvertFrom-Json
+    if (@($xtceDiagnostics).Count -ne 9 -or @($xtceDiagnostics | Where-Object { $null -eq $_.error }).Count -ne 0) {
+        throw "Invalid XTCE diagnostic reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_diagnostics.json"),
+        (($xtceDiagnosticsSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceCommandArraySnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-command-array.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE command array reference"
+    }
+    $xtceCommandArray = $xtceCommandArraySnapshot | ConvertFrom-Json
+    if (@($xtceCommandArray.packets).Count -ne 2) {
+        throw "Invalid XTCE command array reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_command_array.json"),
+        (($xtceCommandArraySnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceEnumsSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-enums.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE enumeration reference"
+    }
+    $xtceEnums = $xtceEnumsSnapshot | ConvertFrom-Json
+    if ($xtceEnums.telemetry.states.ON -ne 1 -or @($xtceEnums.commands).Count -ne 2) {
+        throw "Invalid XTCE enumeration reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_enums.json"),
+        (($xtceEnumsSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceRestrictionsSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-restrictions.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE restriction reference"
+    }
+    $xtceRestrictions = $xtceRestrictionsSnapshot | ConvertFrom-Json
+    if ($xtceRestrictions.telemetry.id_value -ne 5 -or $xtceRestrictions.command.id_value -ne 7) {
+        throw "Invalid XTCE restriction reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_restrictions.json"),
+        (($xtceRestrictionsSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceStringsSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-strings.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE string reference"
+    }
+    $xtceStrings = $xtceStringsSnapshot | ConvertFrom-Json
+    if (@($xtceStrings.packets).Count -ne 2) {
+        throw "Invalid XTCE string reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_strings.json"),
+        (($xtceStringsSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceOffsetsSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-offsets.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE offset reference"
+    }
+    $xtceOffsets = $xtceOffsetsSnapshot | ConvertFrom-Json
+    if (@($xtceOffsets.items).Count -ne 5) {
+        throw "Invalid XTCE offset reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_offsets.json"),
+        (($xtceOffsetsSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $xtceByteOrderSnapshot = docker run --rm --entrypoint ruby $image /phase0/xtce-byte-order.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate XTCE byte-order reference"
+    }
+    $xtceByteOrder = $xtceByteOrderSnapshot | ConvertFrom-Json
+    if (@($xtceByteOrder.telemetry).Count -ne 2 -or @($xtceByteOrder.command).Count -ne 4) {
+        throw "Invalid XTCE byte-order reference"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "xtce_byte_order.json"),
+        (($xtceByteOrderSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
 }
 finally {
     Pop-Location

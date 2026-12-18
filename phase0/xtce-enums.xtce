@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <EnumeratedParameterType name="STATE" shortDescription="Operating mode">
+        <IntegerDataEncoding encoding="unsigned" sizeInBits="8"/>
+        <EnumerationList><Enumeration label="OFF" value="0"/><Enumeration label="ON" value="1"/></EnumerationList>
+        <UnitSet><Unit description="Degrees">deg</Unit><Unit description="Seconds" power="-1">s</Unit></UnitSet>
+      </EnumeratedParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="MODE" parameterTypeRef="STATE"/></ParameterSet>
+    <ContainerSet><SequenceContainer name="STATUS"><EntryList><ParameterRefEntry parameterRef="MODE"/></EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <EnumeratedArgumentType name="STATE" initialValue="ON">
+        <IntegerDataEncoding encoding="unsigned" sizeInBits="8"/>
+        <EnumerationList><Enumeration label="OFF" value="0"/><Enumeration label="ON" value="1"/></EnumerationList>
+      </EnumeratedArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="BASE" abstract="true">
+        <ArgumentList><Argument name="MODE" argumentTypeRef="STATE"/></ArgumentList>
+        <CommandContainer name="BASE"><EntryList><ArgumentRefEntry argumentRef="MODE"/></EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SET">
+        <BaseMetaCommand metaCommandRef="BASE"><ArgumentAssignmentList><ArgumentAssignment argumentName="MODE" argumentValue="OFF"/></ArgumentAssignmentList></BaseMetaCommand>
+      </MetaCommand>
+      <MetaCommand name="DEFAULT">
+        <CommandContainer name="DEFAULT"><BaseContainer containerRef="BASE"/></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

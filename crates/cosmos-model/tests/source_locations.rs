@@ -1093,9 +1093,34 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
         .unwrap();
     assert_eq!(item.location.path, xtce);
     assert_eq!((item.location.line, item.location.column), (15, 11));
+    fs::write(&xtce, include_str!("../../../phase0/xtce-command.xtce")).unwrap();
+    let loaded_command = load_project_model(&root);
+    assert!(
+        loaded_command.diagnostics.is_empty(),
+        "{:?}",
+        loaded_command.diagnostics
+    );
+    let project = loaded_command.project.unwrap();
+    let packet = project
+        .packets
+        .iter()
+        .find(|packet| {
+            packet.target == "SYSTEM" && packet.kind == PacketKind::Command && packet.name == "SET"
+        })
+        .unwrap();
+    assert_eq!(packet.location.path, xtce);
+    assert_eq!((packet.location.line, packet.location.column), (17, 7));
+    assert_eq!(packet.items[0].location.path, xtce);
+    assert_eq!(
+        (
+            packet.items[0].location.line,
+            packet.items[0].location.column
+        ),
+        (25, 13)
+    );
     fs::write(
         &xtce,
-        "<SpaceSystem name=\"INST\">\n  <CommandMetaData/>\n</SpaceSystem>\n",
+        "<SpaceSystem name=\"INST\">\n  <CommandMetaData><MetaCommandSet><MetaCommand name=\"SET\"><UnsupportedInheritance/></MetaCommand></MetaCommandSet></CommandMetaData>\n</SpaceSystem>\n",
     )
     .unwrap();
     let unsupported = load_project_model(&root);
@@ -1105,13 +1130,13 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
         .find(|diagnostic| {
             diagnostic
                 .message
-                .contains("unsupported XTCE element 'CommandMetaData'")
+                .contains("unsupported XTCE element 'UnsupportedInheritance'")
         })
         .expect("unsupported XTCE element diagnostic");
     assert_eq!(diagnostic.location.path, xtce);
     assert_eq!(
         (diagnostic.location.line, diagnostic.location.column),
-        (2, 3)
+        (2, 60)
     );
     fs::remove_file(&xtce).unwrap();
 

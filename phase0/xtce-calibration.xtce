@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="TEMP_TYPE">
+        <IntegerDataEncoding encoding="unsigned" sizeInBits="16">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term exponent="0" coefficient="1.5"/>
+              <Term exponent="2" coefficient="0.25"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="10" maxInclusive="90"/>
+            <CriticalRange minInclusive="5" maxInclusive="100"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="TEMP" parameterTypeRef="TEMP_TYPE"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="STATUS">
+        <EntryList><ParameterRefEntry parameterRef="TEMP"/></EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="LEVEL_TYPE">
+        <IntegerDataEncoding encoding="unsigned" sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator><Term exponent="1" coefficient="2.0"/></PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="SET">
+        <ArgumentList><Argument name="LEVEL" argumentTypeRef="LEVEL_TYPE"/></ArgumentList>
+        <CommandContainer name="SET"><EntryList><ArgumentRefEntry argumentRef="LEVEL"/></EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

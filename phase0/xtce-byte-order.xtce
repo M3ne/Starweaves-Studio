@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="LE"><IntegerDataEncoding encoding="unsigned" sizeInBits="16"><ByteOrderList><Byte byteSignificance="0"/><Byte byteSignificance="1"/></ByteOrderList></IntegerDataEncoding></IntegerParameterType>
+      <IntegerParameterType name="BE"><IntegerDataEncoding encoding="unsigned" sizeInBits="16"><ByteOrderList><Byte byteSignificance="1"/><Byte byteSignificance="0"/></ByteOrderList></IntegerDataEncoding></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="L" parameterTypeRef="LE"/><Parameter name="B" parameterTypeRef="BE"/></ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="MIX"><EntryList><ParameterRefEntry parameterRef="L"/><ParameterRefEntry parameterRef="B"/></EntryList></SequenceContainer>
+      <SequenceContainer name="LITTLE"><EntryList><ParameterRefEntry parameterRef="L"/></EntryList></SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="LE"><IntegerDataEncoding encoding="unsigned" sizeInBits="16"><ByteOrderList><Byte byteSignificance="0"/><Byte byteSignificance="1"/></ByteOrderList></IntegerDataEncoding></IntegerArgumentType>
+      <IntegerArgumentType name="BE"><IntegerDataEncoding encoding="unsigned" sizeInBits="16"><ByteOrderList><Byte byteSignificance="1"/><Byte byteSignificance="0"/></ByteOrderList></IntegerDataEncoding></IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="BASE" abstract="true"><ArgumentList><Argument name="L" argumentTypeRef="LE"/></ArgumentList><CommandContainer name="BASE_CONTAINER"><EntryList><ArgumentRefEntry argumentRef="L"/></EntryList></CommandContainer></MetaCommand>
+      <MetaCommand name="INHERITED"><BaseMetaCommand metaCommandRef="BASE"/><ArgumentList><Argument name="B" argumentTypeRef="BE"/></ArgumentList><CommandContainer name="INHERITED"><EntryList><ArgumentRefEntry argumentRef="B"/></EntryList></CommandContainer></MetaCommand>
+      <MetaCommand name="COPY"><CommandContainer name="COPY"><BaseContainer containerRef="BASE_CONTAINER"/></CommandContainer></MetaCommand>
+      <MetaCommand name="MIX"><ArgumentList><Argument name="L" argumentTypeRef="LE"/><Argument name="B" argumentTypeRef="BE"/></ArgumentList><CommandContainer name="MIX"><EntryList><ArgumentRefEntry argumentRef="L"/><ArgumentRefEntry argumentRef="B"/></EntryList></CommandContainer></MetaCommand>
+      <MetaCommand name="LITTLE"><ArgumentList><Argument name="L" argumentTypeRef="LE"/></ArgumentList><CommandContainer name="LITTLE"><EntryList><ArgumentRefEntry argumentRef="L"/></EntryList></CommandContainer></MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

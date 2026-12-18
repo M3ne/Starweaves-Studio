@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="BYTE_TYPE" initialValue="3">
+        <IntegerDataEncoding encoding="unsigned" sizeInBits="8"/>
+      </IntegerArgumentType>
+      <ArrayArgumentType name="ARRAY_TYPE" arrayTypeRef="BYTE_TYPE"/>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="BASE" abstract="true">
+        <ArgumentList><Argument name="OP" argumentTypeRef="BYTE_TYPE"/></ArgumentList>
+        <CommandContainer name="BASE_CONTAINER">
+          <EntryList><ArgumentRefEntry argumentRef="OP"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SEND">
+        <BaseMetaCommand metaCommandRef="BASE">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="OP" argumentValue="5"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList><Argument name="VALUES" argumentTypeRef="ARRAY_TYPE"/></ArgumentList>
+        <CommandContainer name="SEND_CONTAINER">
+          <EntryList>
+            <ArrayArgumentRefEntry parameterRef="VALUES">
+              <DimensionList>
+                <Dimension><StartingIndex><FixedValue>0</FixedValue></StartingIndex><EndingIndex><FixedValue>2</FixedValue></EndingIndex></Dimension>
+              </DimensionList>
+            </ArrayArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="COPY">
+        <CommandContainer name="COPY_CONTAINER">
+          <BaseContainer containerRef="BASE_CONTAINER"/>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

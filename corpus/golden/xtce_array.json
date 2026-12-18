@@ -1,0 +1,1 @@
+{"packets":["STATUS"],"length_bits":56,"items":[{"name":"HEADER","bit_offset":0,"bit_size":8,"data_type":"UINT","array_size":null},{"name":"VALUES","bit_offset":8,"bit_size":8,"data_type":"UINT","array_size":48}]}

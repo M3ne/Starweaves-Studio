@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="LEVEL_TYPE" shortDescription="Command level" initialValue="7">
+        <IntegerDataEncoding sizeInBits="8" encoding="unsigned"/>
+        <ValidRange minInclusive="2" maxInclusive="100"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="SIGNED_TYPE" initialValue="-3">
+        <IntegerDataEncoding sizeInBits="16" encoding="twosComplement"/>
+      </IntegerArgumentType>
+      <FloatArgumentType name="RATIO_TYPE" initialValue="0.5">
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="SET" shortDescription="Set command">
+        <ArgumentList>
+          <Argument name="LEVEL" argumentTypeRef="LEVEL_TYPE"/>
+          <Argument name="SIGNED" argumentTypeRef="SIGNED_TYPE"/>
+          <Argument name="RATIO" argumentTypeRef="RATIO_TYPE"/>
+        </ArgumentList>
+        <CommandContainer name="SET">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="LEVEL"/>
+            <ArgumentRefEntry argumentRef="SIGNED"/>
+            <ArgumentRefEntry argumentRef="RATIO"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

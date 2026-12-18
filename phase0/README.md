@@ -45,8 +45,12 @@ The `phase0/packet-diagnostics.rb` cases capture malformed packet errors and
 Ruby's duplicate-item behavior.
 The `phase0/limits-group-files.rb` reference captures groups spanning packet
 files and mixed packet/group content.
-The `phase0/xtce-basic.rb` reference records Ruby's model for a small XTCE
-telemetry fixture; the Rust loader does not yet support XTCE.
+The XTCE references cover scalar telemetry and commands, enumerations, units,
+fixed strings and binary data, polynomial calibration, static alarms, fixed
+arrays and entry offsets, inherited containers and commands, integer
+restrictions, and mixed and inherited byte orders.
+XTCE diagnostic cases capture malformed XML and missing references.
+The Rust loader supports these subsets but not all XTCE constructs.
 
 The generated packet log uses hostname `phase0` and fixed packet timestamps,
 so the binary fixture and SHA-256 can be reproduced.

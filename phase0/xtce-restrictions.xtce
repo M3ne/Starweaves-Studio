@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <TelemetryMetaData>
+    <ParameterTypeSet><IntegerParameterType name="ID_TYPE"><IntegerDataEncoding encoding="unsigned" sizeInBits="8"/></IntegerParameterType></ParameterTypeSet>
+    <ParameterSet><Parameter name="PKTID" parameterTypeRef="ID_TYPE"/></ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="BASE" abstract="true"><EntryList><ParameterRefEntry parameterRef="PKTID"/></EntryList></SequenceContainer>
+      <SequenceContainer name="STATUS">
+        <BaseContainer containerRef="BASE">
+          <RestrictionCriteria><ComparisonList><Comparison parameterRef="PKTID" value="0x05"/></ComparisonList></RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet><IntegerArgumentType name="ID_TYPE"><IntegerDataEncoding encoding="unsigned" sizeInBits="8"/></IntegerArgumentType></ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="BASE" abstract="true">
+        <ArgumentList><Argument name="OP" argumentTypeRef="ID_TYPE"/></ArgumentList>
+        <CommandContainer name="BASE"><EntryList><ArgumentRefEntry argumentRef="OP"/></EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SET">
+        <CommandContainer name="SET">
+          <BaseContainer containerRef="BASE">
+            <RestrictionCriteria><ComparisonList><Comparison parameterRef="OP" value="7"/></ComparisonList></RestrictionCriteria>
+          </BaseContainer>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

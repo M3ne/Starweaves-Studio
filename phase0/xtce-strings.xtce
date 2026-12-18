@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <StringParameterType name="STRING_TYPE"><StringDataEncoding><SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed></SizeInBits></StringDataEncoding></StringParameterType>
+      <BinaryParameterType name="BLOCK_TYPE"><BinaryDataEncoding sizeInBits="16"/></BinaryParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="TEXT" parameterTypeRef="STRING_TYPE"/><Parameter name="DATA" parameterTypeRef="BLOCK_TYPE"/></ParameterSet>
+    <ContainerSet><SequenceContainer name="STATUS"><EntryList><ParameterRefEntry parameterRef="TEXT"/><ParameterRefEntry parameterRef="DATA"/></EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <StringArgumentType name="STRING_TYPE" initialValue="&quot;ABC&quot;"><StringDataEncoding><SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed></SizeInBits></StringDataEncoding></StringArgumentType>
+      <BinaryArgumentType name="BLOCK_TYPE" initialValue="0x0123"><BinaryDataEncoding sizeInBits="16"/></BinaryArgumentType>
+      <StringArgumentType name="EMPTY_TYPE"><StringDataEncoding sizeInBits="8"/></StringArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="SET">
+        <ArgumentList><Argument name="TEXT" argumentTypeRef="STRING_TYPE"/><Argument name="DATA" argumentTypeRef="BLOCK_TYPE"/><Argument name="EMPTY" argumentTypeRef="EMPTY_TYPE"/></ArgumentList>
+        <CommandContainer name="SET"><EntryList><ArgumentRefEntry argumentRef="TEXT"/><ArgumentRefEntry argumentRef="DATA"/><ArgumentRefEntry argumentRef="EMPTY"/></EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

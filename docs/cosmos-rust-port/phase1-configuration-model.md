@@ -41,13 +41,20 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
 - `parse_packet_file` and `parse_packet_file_resolved` parse packet definitions;
   `load_project_model` loads the project, applies supported overrides and
   builds target and packet models.
-- XTCE loading supports scalar integer and float telemetry parameters and
-  sequential container entries in the subset exercised by the Ruby reference.
-  Packet and item locations refer to their XML elements. Malformed XML,
-  unresolved references, and unsupported elements or attributes produce
-  diagnostics; a file with errors contributes no partial packet models.
-  Commands, arrays, inheritance, byte-order lists, limits, conversions and
-  other XTCE features are not yet supported.
+- XTCE loading supports scalar integer, float, enumerated, fixed string and
+  binary telemetry and commands; fixed arrays; simple base-container and
+  base-command inheritance; integer and enumerated command assignments;
+  units, fixed entry offsets, byte-order lists, polynomial calibrators and
+  static warning/critical telemetry alarms. Item-specific byte order is retained
+  separately from packet byte order. Packet, item,
+  constraint, conversion and limits locations refer to XML elements.
+  Malformed XML, unresolved references, and unsupported elements or attributes
+  produce diagnostics; a file with errors contributes no partial packet models.
+  Integer equality container restrictions are supported; advanced restrictions,
+  dynamic sizes and offsets, other XTCE types and advanced alarms and
+  calibrators are not yet supported. Like the pinned Ruby parser, command array entries use the
+  `parameterRef` attribute.
+  Polynomial exponents must be integral and between 0 and 4096.
 - Models retain item layout, types, descriptions, constraints, states,
   limits and response declarations, conversions, processors, metadata and
   source statements. Limits responses retain the class filename, arguments,
@@ -135,6 +142,10 @@ packet-directory discovery errors report the affected directory.
 Eleven pinned Ruby packet-diagnostic cases compare rejection and error line;
 Rust also checks the source column. Four further cases compare duplicate-item
 replacement and layout against Ruby, normalizing item names for comparison.
+Nine XTCE cases compare Ruby and Rust rejection for malformed XML and missing
+parameter, argument and container references; Rust checks the source location.
+Ruby supplies an XML parser error line for the malformed XML case but not for
+the missing-reference cases.
 Diagnostic messages, arbitrary ERB behavior, and every malformed declaration
 are not yet compared.
 
@@ -198,7 +209,7 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Extend XTCE model loading beyond scalar telemetry and compare against Ruby.
+1. Extend XTCE coverage beyond the implemented subset and compare against Ruby.
    Extend baseline
    comparisons to custom response and processor classes and other model fields.
    Extend conversion coverage to custom

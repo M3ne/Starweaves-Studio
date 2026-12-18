@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/space/xtce" name="INST">
+  <TelemetryMetaData>
+    <ParameterTypeSet><IntegerParameterType name="BYTE"><IntegerDataEncoding encoding="unsigned" sizeInBits="8"/></IntegerParameterType></ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="BYTE"/><Parameter name="B" parameterTypeRef="BYTE"/>
+      <Parameter name="C" parameterTypeRef="BYTE"/><Parameter name="D" parameterTypeRef="BYTE"/><Parameter name="E" parameterTypeRef="BYTE"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="STATUS">
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"><LocationInContainerInBits referenceLocation="containerStart"><FixedValue>24</FixedValue></LocationInContainerInBits></ParameterRefEntry>
+          <ParameterRefEntry parameterRef="C"><LocationInContainerInBits referenceLocation="previousEntry"><FixedValue>48</FixedValue></LocationInContainerInBits></ParameterRefEntry>
+          <ParameterRefEntry parameterRef="D"><LocationInContainerInBits referenceLocation="containerEnd"><FixedValue>8</FixedValue></LocationInContainerInBits></ParameterRefEntry>
+          <ParameterRefEntry parameterRef="E"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
