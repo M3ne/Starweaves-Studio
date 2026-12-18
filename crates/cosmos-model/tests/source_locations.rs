@@ -847,7 +847,7 @@ fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
         .join("meta.txt");
     for (path, contents) in [
             (&system, "DECLARE_TARGET INST\nDECLARE_TARGET ABSENT\nDECLARE_TARGET SYSTEM\n"),
-            (&target, "COMMANDS missing.txt\nTELEMETRY invalid.txt\n"),
+            (&target, "COMMANDS missing.txt\nTELEMETRY invalid.txt missing.xtce\n"),
             (&system_target, "TELEMETRY meta.txt\n"),
             (&system_meta, "TELEMETRY SYSTEM META BIG_ENDIAN\n  APPEND_ID_ITEM PKTID 16 UINT 1\n"),
             (
@@ -905,6 +905,12 @@ fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
         if message == "cannot read configuration file" {
             assert!(diagnostic.message.contains("_missing.txt"));
         }
+        let missing_xtce = packet.with_file_name("missing.xtce");
+        assert!(loaded.diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("cannot read packet definition")
+                && diagnostic.location.path == missing_xtce
+                && (diagnostic.location.line, diagnostic.location.column) == (1, 1)
+        }));
     }
     let project = loaded.project.as_ref().unwrap();
     let system_model = &project.targets["SYSTEM"];
@@ -963,7 +969,7 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
         .join("cmd_tlm")
         .join(".hidden")
         .join("ignored.txt");
-    let xtce = nested.with_file_name("unsupported.xtce");
+    let xtce = nested.with_file_name("reference.xtce");
     let groups = directory.join("cmd_tlm").join("limits_groups.txt");
     let tool = directory.join("tools").join("example").join("example.txt");
     fs::create_dir_all(system.parent().unwrap()).unwrap();
@@ -1066,16 +1072,46 @@ fn implicit_system_target_loads_existing_files_without_inventing_a_source() {
         .any(|entry| entry.path == tool && entry.target.as_deref() == Some("SYSTEM")));
 
     fs::write(&xtce, include_str!("../../../phase0/xtce-basic.xtce")).unwrap();
+    let loaded_xtce = load_project_model(&root);
+    assert!(
+        loaded_xtce.diagnostics.is_empty(),
+        "{:?}",
+        loaded_xtce.diagnostics
+    );
+    let project = loaded_xtce.project.unwrap();
+    let packet = project
+        .packets
+        .iter()
+        .find(|packet| packet.target == "SYSTEM" && packet.name == "STATUS")
+        .unwrap();
+    assert_eq!(packet.location.path, xtce);
+    assert_eq!((packet.location.line, packet.location.column), (13, 7));
+    let item = packet
+        .items
+        .iter()
+        .find(|item| item.name == "TEMP")
+        .unwrap();
+    assert_eq!(item.location.path, xtce);
+    assert_eq!((item.location.line, item.location.column), (15, 11));
+    fs::write(
+        &xtce,
+        "<SpaceSystem name=\"INST\">\n  <CommandMetaData/>\n</SpaceSystem>\n",
+    )
+    .unwrap();
     let unsupported = load_project_model(&root);
     let diagnostic = unsupported
         .diagnostics
         .iter()
-        .find(|diagnostic| diagnostic.message.contains("XTCE"))
-        .expect("unsupported XTCE diagnostic");
+        .find(|diagnostic| {
+            diagnostic
+                .message
+                .contains("unsupported XTCE element 'CommandMetaData'")
+        })
+        .expect("unsupported XTCE element diagnostic");
     assert_eq!(diagnostic.location.path, xtce);
     assert_eq!(
         (diagnostic.location.line, diagnostic.location.column),
-        (1, 1)
+        (2, 3)
     );
     fs::remove_file(&xtce).unwrap();
 

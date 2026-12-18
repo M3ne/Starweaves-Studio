@@ -31,4 +31,6 @@
 - [x] Create implicit SYSTEM target and load its available configuration and packet files.
 - [x] Compare duplicate-item replacement and limits groups across packet files with Ruby.
 - [x] Capture a basic Ruby XTCE reference fixture.
+- [x] Load basic scalar XTCE telemetry and compare the reference fixture with Ruby.
+- [x] Compare additional malformed packet declarations and unknown keywords against Ruby.
 - [] Remaining configuration differences: XTCE, cross-target group order, fixture comparisons and unsupported templates.

@@ -29,9 +29,7 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   When no packet files are explicitly listed, `.txt` packet definitions are
   discovered recursively and sorted, excluding partials from automatic loading.
   Directory symlinks are not traversed. Discovered or explicitly listed XTCE
-  files produce an unsupported-format diagnostic rather than being ignored.
-  A basic Ruby-parsed XTCE telemetry reference is recorded for future
-  implementation; it is not yet supported by the Rust loader.
+  files are passed to the packet model loader.
 - Diagnostics identify the source path, line and column. Keyword recognition
   and selected argument counts are validated, but recognition does not mean
   every tool's semantics or context-dependent arity are implemented. Unsupported
@@ -43,6 +41,13 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
 - `parse_packet_file` and `parse_packet_file_resolved` parse packet definitions;
   `load_project_model` loads the project, applies supported overrides and
   builds target and packet models.
+- XTCE loading supports scalar integer and float telemetry parameters and
+  sequential container entries in the subset exercised by the Ruby reference.
+  Packet and item locations refer to their XML elements. Malformed XML,
+  unresolved references, and unsupported elements or attributes produce
+  diagnostics; a file with errors contributes no partial packet models.
+  Commands, arrays, inheritance, byte-order lists, limits, conversions and
+  other XTCE features are not yet supported.
 - Models retain item layout, types, descriptions, constraints, states,
   limits and response declarations, conversions, processors, metadata and
   source statements. Limits responses retain the class filename, arguments,
@@ -127,7 +132,7 @@ They do not
 exhaustively verify every malformed input or compare all diagnostics with Ruby.
 Unreadable target discovery reports the `AUTO_DECLARE_TARGETS` statement;
 packet-directory discovery errors report the affected directory.
-Seven pinned Ruby packet-diagnostic cases compare rejection and error line;
+Eleven pinned Ruby packet-diagnostic cases compare rejection and error line;
 Rust also checks the source column. Four further cases compare duplicate-item
 replacement and layout against Ruby, normalizing item names for comparison.
 Diagnostic messages, arbitrary ERB behavior, and every malformed declaration
@@ -193,7 +198,8 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Implement XTCE model loading and compare against Ruby. Extend baseline
+1. Extend XTCE model loading beyond scalar telemetry and compare against Ruby.
+   Extend baseline
    comparisons to custom response and processor classes and other model fields.
    Extend conversion coverage to custom
    classes and generic conversion overrides. Differentially validate limits

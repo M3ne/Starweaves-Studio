@@ -1,5 +1,7 @@
 //! Packet definition model and source-located command/telemetry parsing.
 
+mod xtce;
+
 use cosmos_config::{
     is_partial_render_path, load_project, parse_document, ConfigDocument, Diagnostic,
     DiagnosticSeverity, ProjectConfig, SourceLocation, TargetConfig,
@@ -2008,31 +2010,17 @@ pub fn load_project_model(root: impl AsRef<Path>) -> ProjectModelLoad {
         let mut target_packets = Vec::new();
         let mut target_overrides = Vec::new();
         for packet_file in packet_files {
-            if packet_file
+            let is_xtce = packet_file
                 .extension()
                 .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("xtce"))
-            {
-                let message = match fs::File::open(&packet_file) {
-                    Ok(_) => "XTCE packet definitions are not supported".to_string(),
-                    Err(exception) => format!(
-                        "cannot read packet definition '{}': {exception}",
-                        packet_file.display()
-                    ),
-                };
-                diagnostics.push(diagnostic(
-                    message,
-                    SourceLocation {
-                        path: packet_file,
-                        line: 1,
-                        column: 1,
-                    },
-                ));
-                continue;
-            }
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("xtce"));
             match fs::read_to_string(&packet_file) {
                 Ok(source) => {
-                    let mut result = parse_packet_file_resolved(&packet_file, &source, name);
+                    let mut result = if is_xtce {
+                        xtce::parse(&packet_file, &source, name)
+                    } else {
+                        parse_packet_file_resolved(&packet_file, &source, name)
+                    };
                     for packet in &mut result.packets {
                         if packet.target == source_target {
                             packet.target = name.clone();
@@ -3948,7 +3936,7 @@ mod tests {
             "../../../corpus/golden/packet_diagnostic_cases.json"
         ))
         .expect("Ruby packet diagnostic cases");
-        assert_eq!(cases.len(), 11);
+        assert_eq!(cases.len(), 15);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let source = case["source"].as_str().unwrap();
@@ -3988,6 +3976,10 @@ mod tests {
                 "missing_item_arguments" => "item is missing a bit size",
                 "invalid_bit_size" => "not a valid non-negative integer",
                 "invalid_data_type" => "unknown packet data type",
+                "invalid_byte_order" => "unknown byte order",
+                "invalid_item_offset" => "not a valid integer",
+                "missing_item_type" => "item is missing a data type",
+                "unknown_item_keyword" => "unknown packet keyword",
                 "modifier_without_item" => "UNITS has no current item",
                 "missing_packet_arguments" => "packet declaration requires",
                 "unknown_override_packet" => "override references unknown packet",

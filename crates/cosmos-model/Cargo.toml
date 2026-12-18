@@ -11,6 +11,7 @@ path = "src/lib.rs"
 
 [dependencies]
 cosmos-config = { path = "../cosmos-config" }
+roxmltree = "0.20"
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }

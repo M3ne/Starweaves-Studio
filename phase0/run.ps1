@@ -55,7 +55,7 @@ try {
         throw "Could not generate packet diagnostic cases"
     }
     $diagnosticCases = $diagnosticSnapshot | ConvertFrom-Json
-    if (@($diagnosticCases).Count -ne 11) {
+    if (@($diagnosticCases).Count -ne 15) {
         throw "Invalid packet diagnostic cases"
     }
     [System.IO.File]::WriteAllText(
