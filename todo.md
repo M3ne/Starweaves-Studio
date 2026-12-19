@@ -26,7 +26,6 @@
 - [x] Discover nested packet definitions and report unsupported XTCE files.
 - [x] Compare representative packet diagnostics and locations against Ruby.
 - [x] Audit invalid render forms, nested partial names and appended-item offset overflow locations.
-- [] Source-location audit: verify remaining malformed-input and unsupported-template diagnostics.
 - [x] Generated objects and overrides: cover SYSTEM META fallbacks.
 - [x] Create implicit SYSTEM target and load its available configuration and packet files.
 - [x] Compare duplicate-item replacement and limits groups across packet files with Ruby.
@@ -47,5 +46,59 @@
 - [x] Check source-located diagnostics for unsupported dynamic XTCE sizes and offsets.
 - [x] Compare malformed XTCE XML and missing-reference diagnostics with Ruby.
 - [x] Compare additional malformed packet declarations and unknown keywords against Ruby.
-- [] Remaining non-XTCE configuration differences: fixture comparisons, diagnostic coverage and unsupported templates.
-- [] XTCE compatibility is deferred; see [TODO_XTCE.md](TODO_XTCE.md).
+
+## Phase 1 remaining work (excluding XTCE)
+
+Use the pinned COSMOS 4.5.2 Ruby reference for comparisons. Add focused
+regression cases and document intentional differences; do not treat Ruby class
+execution, packet encoding or telemetry decoding as Phase 1 requirements.
+
+### Limits and numeric validation
+
+- [x] Compare and support Ruby-compatible hexadecimal limits thresholds,
+  including signed values, fractional/exponent forms, malformed values and
+  threshold ordering; preserve source arguments and diagnostic locations.
+- [x] Compare remaining limits numeric edge cases, including overflow and
+  persistence values outside Rust's `i128` range; resolve or explicitly
+  document any supported-range differences.
+
+  Ruby accepts arbitrary-size persistence and floating-point overflow to
+  infinity; Rust reports a source-located error for persistence outside `i128`
+  or non-finite thresholds. These differences are covered by reference cases.
+
+### Model comparisons
+
+- [ ] Compare custom limits response and processor class declarations and
+  arguments against Ruby, including replacement and quoted arguments; document
+  what cannot be inferred without executing custom Ruby classes.
+- [ ] Compare custom named conversion declarations and arguments with Ruby,
+  including read/write conversions and overrides.
+- [ ] Audit remaining model fields in the demo and install fixtures against
+  Ruby and extend snapshots for fields not yet compared.
+- [ ] Compare additional generated objects and override interactions beyond
+  the covered `SYSTEM META` and implicit-target cases.
+
+### Diagnostics, templates and tool configuration
+
+- [ ] Expand Ruby differential cases for malformed values and unknown keywords
+  in system, target, tool and packet contexts; check rejection, error line and
+  Rust source column, and compare messages where practical.
+- [ ] Audit source locations for remaining malformed declarations and
+  unsupported templates, including nested partials and expanded loop bodies.
+- [ ] Inventory template constructs used by existing projects; implement the
+  required subset or explicitly document unsupported constructs and verify
+  their source-located diagnostics. General Ruby ERB is not currently supported.
+- [ ] Compare context-dependent tool syntax and arity with Ruby; implement or
+  document unsupported tool semantics without imposing global rules on
+  overloaded keywords.
+- [ ] Review and document known intentional differences, including orphaned
+  limits-group items, unterminated quotes and directory symlink discovery.
+
+### Exit gate
+
+- [ ] Reproduce the Ruby references and run the Phase 1 verification commands;
+  confirm demo and install load without unexplained differences and loaded
+  objects have source locations. Update the Phase 1 documentation.
+
+Remaining XTCE compatibility is deferred and excluded from this gate; see
+[TODO_XTCE.md](TODO_XTCE.md).

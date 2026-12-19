@@ -200,8 +200,11 @@ is limited to the model's `i128` range; Ruby integers are arbitrary precision.
 Decimal thresholds support Ruby-style digit separators, including exponents,
 and reject misplaced separators and trailing decimal points. Threshold strings
 are normalized for numeric parsing; source statements retain the original
-arguments. Hexadecimal floating-point thresholds and other numeric formats and
-diagnostics are not exhaustively supported or compared.
+arguments. Ruby-backed cases also cover signed hexadecimal integers, fractional
+and exponent forms, rounding, subnormal and underflow values, malformed forms,
+and ordering. Ruby accepts arbitrary-size integer persistence and thresholds
+that overflow to infinity; Rust diagnoses persistence outside `i128` and
+non-finite thresholds. These intentional range differences are tested.
 
 Limits response classes and arguments are also compared with Ruby snapshots.
 Separate cases cover responses without limits, quoted arguments and replacement.
@@ -233,8 +236,8 @@ dependency.
 
 1. Extend baseline comparisons to custom response and processor classes and
    other model fields. Extend conversion coverage to custom classes.
-   Extend limits declaration and diagnostic comparisons, including numeric
-   formats not covered by the current cases.
+   Extend limits declaration and diagnostic comparisons beyond the covered
+   numeric formats and documented range differences.
 2. Expand malformed-input and unknown-keyword differential tests, including
    context-dependent tool syntax and source-located diagnostic behavior.
 3. Expand generated and overridden object comparisons beyond the covered

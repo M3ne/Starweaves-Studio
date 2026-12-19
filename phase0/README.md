@@ -45,7 +45,8 @@ The `phase0/packet-diagnostics.rb` cases capture malformed packet errors and
 Ruby's duplicate-item behavior.
 The `phase0/limits-diagnostics.rb` cases compare limits declaration validation,
 numeric persistence and decimal threshold formats, and diagnostic locations
-with Ruby.
+with Ruby. It also covers hexadecimal thresholds, rounding and range boundaries;
+the Rust tests record its intentional `i128` and non-finite range differences.
 The `phase0/limits-group-files.rb` reference captures groups spanning packet
 files and mixed packet/group content. `phase0/limits-group-target-order.rb`
 compares explicit, automatically discovered and aliased target order.

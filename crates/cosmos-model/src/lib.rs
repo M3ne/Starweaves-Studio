@@ -1275,21 +1275,110 @@ fn parse_limits_persistence(value: &str) -> Option<i128> {
 fn parse_limits_threshold(value: &str) -> Option<(String, f64)> {
     let value = value.trim_matches(|character: char| character.is_ascii_whitespace());
     let bytes = value.as_bytes();
+    let unsigned = value.strip_prefix(['+', '-']).unwrap_or(value);
+    let hexadecimal = unsigned.starts_with("0x") || unsigned.starts_with("0X");
+    let fraction = value.find('.');
+    let exponent = hexadecimal.then(|| value.find(['p', 'P'])).flatten();
     for (index, byte) in bytes.iter().enumerate() {
         if *byte == b'_'
             && (index == 0
                 || !bytes[index - 1].is_ascii_digit()
-                || !bytes.get(index + 1).is_some_and(u8::is_ascii_digit))
+                || !bytes.get(index + 1).is_some_and(u8::is_ascii_digit)
+                || (hexadecimal
+                    && fraction.is_some_and(|start| {
+                        index > start && exponent.map_or(true, |end| index < end)
+                    })))
         {
             return None;
         }
-        if *byte == b'.' && !bytes.get(index + 1).is_some_and(u8::is_ascii_digit) {
+        if *byte == b'.'
+            && !bytes.get(index + 1).is_some_and(|digit| {
+                if hexadecimal {
+                    digit.is_ascii_hexdigit()
+                } else {
+                    digit.is_ascii_digit()
+                }
+            })
+        {
             return None;
         }
     }
     let normalized = value.replace('_', "");
-    let number = normalized.parse::<f64>().ok()?;
-    number.is_finite().then_some((normalized, number))
+    let number = if hexadecimal {
+        const BINARY: u128 = lexical_core::NumberFormatBuilder::new()
+            .mantissa_radix(2)
+            .exponent_base(std::num::NonZeroU8::new(2))
+            .exponent_radix(std::num::NonZeroU8::new(10))
+            .required_integer_digits(true)
+            .required_fraction_digits(true)
+            .no_special(true)
+            .build_strict();
+        const OPTIONS: lexical_core::ParseFloatOptions = lexical_core::ParseFloatOptions::builder()
+            .exponent(b'p')
+            .build_strict();
+        if fraction.is_some() && exponent.is_none() {
+            return None;
+        }
+        let (sign, unsigned) = match normalized.as_bytes().first() {
+            Some(b'-') => ("-", &normalized[1..]),
+            Some(b'+') => ("+", &normalized[1..]),
+            _ => ("", normalized.as_str()),
+        };
+        let contents = unsigned.get(2..)?;
+        let (mantissa, exponent) = contents.find(['p', 'P']).map_or((contents, None), |index| {
+            (&contents[..index], Some(&contents[index + 1..]))
+        });
+        if mantissa.starts_with('.') || mantissa.matches('.').count() > 1 {
+            return None;
+        }
+        // Binary digits preserve the exact hexadecimal significand for correctly rounded parsing.
+        let mut input = sign.to_string();
+        let mut nonzero = false;
+        let mut digits = 0usize;
+        for character in mantissa.chars() {
+            if character == '.' {
+                input.push('.');
+            } else {
+                let digit = character.to_digit(16)?;
+                digits += 1;
+                nonzero |= digit != 0;
+                for bit in (0..4).rev() {
+                    input.push(if digit & (1 << bit) == 0 { '0' } else { '1' });
+                }
+            }
+        }
+        if let Some(exponent) = exponent {
+            let digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            input.push('p');
+            input.push_str(exponent);
+        }
+        if digits == 0 {
+            return None;
+        }
+        if nonzero {
+            lexical_core::parse_with_options::<f64, BINARY>(input.as_bytes(), &OPTIONS).ok()?
+        } else if sign == "-" {
+            -0.0
+        } else {
+            0.0
+        }
+    } else {
+        normalized.parse::<f64>().ok()?
+    };
+    if !number.is_finite() {
+        return None;
+    }
+    Some((
+        if hexadecimal {
+            number.to_string()
+        } else {
+            normalized
+        },
+        number,
+    ))
 }
 
 fn parse_item_metadata(
@@ -4094,10 +4183,39 @@ mod tests {
             "../../../corpus/golden/limits_diagnostics.json"
         ))
         .unwrap();
-        assert_eq!(cases.len(), 34);
+        assert_eq!(cases.len(), 64);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let result = parse_packet_file("limits.txt", case["source"].as_str().unwrap());
+            if matches!(
+                name,
+                "hex_overflow"
+                    | "decimal_overflow"
+                    | "persistence_above_max"
+                    | "persistence_below_min"
+                    | "persistence_hex_overflow"
+            ) {
+                assert!(case["error"].is_null(), "{name}");
+                if matches!(name, "hex_overflow" | "decimal_overflow") {
+                    assert_eq!(case["limits"]["values"]["DEFAULT"][3], "Infinity", "{name}");
+                } else {
+                    let persistence = case["limits"]["persistence"].as_str().unwrap();
+                    assert!(persistence.parse::<i128>().is_err(), "{name}");
+                }
+                let diagnostic = result
+                    .diagnostics
+                    .iter()
+                    .find(|error| {
+                        error
+                            .message
+                            .contains("invalid persistence, enable state, or thresholds")
+                    })
+                    .unwrap_or_else(|| panic!("{name}: {:?}", result.diagnostics));
+                assert_eq!(diagnostic.location.line, 3, "{name}");
+                assert_eq!(diagnostic.location.column, 5, "{name}");
+                assert_eq!(diagnostic.location.path, Path::new("limits.txt"));
+                continue;
+            }
             if case["error"].is_null() {
                 assert!(
                     result.diagnostics.is_empty(),
@@ -4112,19 +4230,30 @@ mod tests {
                         "-1_000.0"
                     );
                 }
+                if name == "hex_fraction_thresholds" {
+                    assert_eq!(limits.thresholds[0], "-7.75");
+                    assert_eq!(
+                        result.packets[0].items[0].source_statements[1].arguments[3],
+                        "-0x1.fp2"
+                    );
+                }
                 let actual = serde_json::json!({
                     "values": { &limits.name: limits.thresholds.iter().map(|value| value.parse::<f64>().unwrap()).collect::<Vec<_>>() },
                     "enabled": limits.enabled == "ENABLED",
-                    "persistence": limits.persistence.parse::<i128>().unwrap(),
+                    "persistence": limits.persistence,
                 });
                 assert_eq!(actual, case["limits"], "{name}");
             } else {
                 let expected = match name {
                     "nondefault_first" => "DEFAULT limits set must be defined first",
-                    "bad_red_low" | "equal_yellow" | "bad_red_high" | "threshold_numeric_order" => {
-                        "yellow thresholds"
+                    "bad_red_low"
+                    | "equal_yellow"
+                    | "bad_red_high"
+                    | "threshold_numeric_order"
+                    | "hex_order" => "yellow thresholds",
+                    "green_outside" | "equal_green" | "green_numeric_order" | "hex_green_order" => {
+                        "green thresholds"
                     }
-                    "green_outside" | "equal_green" | "green_numeric_order" => "green thresholds",
                     "one_green"
                     | "invalid_number"
                     | "bad_enabled"
@@ -4137,9 +4266,16 @@ mod tests {
                     | "threshold_underscore_before_decimal"
                     | "threshold_underscore_after_decimal"
                     | "threshold_trailing_decimal"
-                    | "threshold_decimal_exponent" => {
-                        "invalid persistence, enable state, or thresholds"
-                    }
+                    | "threshold_decimal_exponent"
+                    | "hex_fraction_without_exponent"
+                    | "hex_fraction_separator"
+                    | "hex_alphabetic_separator"
+                    | "hex_missing_integer"
+                    | "hex_missing_fraction"
+                    | "hex_missing_exponent"
+                    | "hex_bad_exponent"
+                    | "hex_zero_multiple_points"
+                    | "hex_zero_bad_exponent" => "invalid persistence, enable state, or thresholds",
                     "state_before_limits" => "items with STATE cannot define LIMITS",
                     "limits_before_state" => "items with LIMITS cannot define STATE",
                     "command_limits" => "LIMITS only applies to telemetry items",

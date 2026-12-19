@@ -11,6 +11,7 @@ path = "src/lib.rs"
 
 [dependencies]
 cosmos-config = { path = "../cosmos-config" }
+lexical-core = { version = "1", default-features = false, features = ["std", "parse-floats", "power-of-two", "format"] }
 roxmltree = "0.20"
 
 [dev-dependencies]
