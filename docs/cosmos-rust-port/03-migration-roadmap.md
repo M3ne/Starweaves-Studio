@@ -32,6 +32,9 @@ differences; every loaded object has source locations.
 Remaining XTCE compatibility is deferred to future work, tracked in
 [TODO_XTCE.md](../../TODO_XTCE.md); it is excluded from this gate.
 
+**Status:** Complete for non-XTCE configuration and model work. XTCE
+compatibility remains explicitly deferred to a future work session.
+
 ## Phase 2: Codec and live transport
 
 **Goal:** Reproduce command/telemetry wire behavior.

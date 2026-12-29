@@ -9,8 +9,10 @@ execute conversions; those belong to Phase 2.
 Remaining XTCE compatibility is deferred to [future work](../../TODO_XTCE.md).
 The demo and install fixtures load without diagnostics. The recorded packet
 snapshot fields match the pinned COSMOS 4.5.2 Ruby baseline for both fixtures.
-Phase 1 is **not yet complete**: the snapshot does not cover every model field,
-validation rule, or diagnostic, and general Ruby ERB is not supported.
+**Phase 1 is complete for the non-XTCE configuration and model gate.**
+Remaining XTCE compatibility is explicitly excluded from this gate and remains
+tracked as future work. General Ruby ERB and runtime Ruby class execution are
+documented non-goals of this phase rather than unexplained compatibility gaps.
 
 ## Modules
 
@@ -297,11 +299,18 @@ The corpus README and Phase 0
 documentation explain baseline regeneration; Ruby is not a Rust runtime
 dependency.
 
-## Remaining work before the Phase 1 gate
+## Phase 1 exit
 
-Phase 1 configuration, model, diagnostic, template and tool-comparison work is
-complete except for the exit-gate verification below.
+The Phase 1 exit gate is closed for non-XTCE work:
 
-XTCE work is tracked separately in [TODO_XTCE.md](../../TODO_XTCE.md).
+- `demo/config` and `install/` load without unexplained differences.
+- Every loaded model object covered by the corpus has a source location.
+- Ruby references reproduce through `phase0/run.ps1`.
+- Workspace tests, Clippy, corpus validation and Python checks pass.
+- Intentional differences are documented above.
 
-Phase 1's exit gate is defined in the [migration roadmap](03-migration-roadmap.md).
+XTCE work is tracked separately in [TODO_XTCE.md](../../TODO_XTCE.md) and does
+not block the completed Phase 1 gate.
+
+The original gate is defined in the
+[migration roadmap](03-migration-roadmap.md).

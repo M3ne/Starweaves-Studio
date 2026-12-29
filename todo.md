@@ -96,9 +96,12 @@ execution, packet encoding or telemetry decoding as Phase 1 requirements.
 
 ### Exit gate
 
-- [ ] Reproduce the Ruby references and run the Phase 1 verification commands;
+- [x] Reproduce the Ruby references and run the Phase 1 verification commands;
   confirm demo and install load without unexplained differences and loaded
   objects have source locations. Update the Phase 1 documentation.
 
 Remaining XTCE compatibility is deferred and excluded from this gate; see
 [TODO_XTCE.md](TODO_XTCE.md).
+
+Phase 1 is complete with the exception of the explicitly deferred XTCE
+compatibility work tracked in `TODO_XTCE.md`.

@@ -1,9 +1,10 @@
 # XTCE work for Phase 1
 
-Phase 1 is not complete. This checklist tracks XTCE-specific work; the
-[Phase 1 notes](docs/cosmos-rust-port/phase1-configuration-model.md),
+The non-XTCE Phase 1 gate is complete. This checklist tracks the explicitly
+deferred XTCE compatibility work that remains for future programming sessions.
+See the [Phase 1 notes](docs/cosmos-rust-port/phase1-configuration-model.md),
 [roadmap](docs/cosmos-rust-port/03-migration-roadmap.md), and
-[general checklist](todo.md) also contain non-XTCE work.
+[general checklist](todo.md).
 
 The current loader covers a subset of XTCE, including fixed layouts, scalar
 and array items, simple inheritance, integer equality restrictions, polynomial
