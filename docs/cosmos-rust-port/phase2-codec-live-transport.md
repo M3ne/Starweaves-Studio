@@ -92,6 +92,117 @@ This review establishes the following implementation constraints:
    protocol residue, and interface state are not `PacketDefinition` fields and
    require separate Phase 2 runtime types.
 
+## Transport and protocol inventory
+
+The Phase 0 source inventory identifies the following COSMOS interface and
+protocol implementations:
+
+- Interfaces: `CmdTlmServerInterface`, `DartStatusInterface`, `LincInterface`,
+  `SerialInterface`, `SimulatedTargetInterface`, `StreamInterface`,
+  `TcpipClientInterface`, `TcpipServerInterface`, and `UdpInterface`.
+- Protocols: `BurstProtocol`, `CrcProtocol`, `FixedProtocol`,
+  `IgnorePacketProtocol`, `LengthProtocol`, `OverrideProtocol`,
+  `PreidentifiedProtocol`, `TemplateProtocol`, and `TerminatedProtocol`.
+- Streams: `SerialStream`, base `Stream`, `TcpipClientStream`, and
+  `TcpipSocketStream`.
+
+This is the compatibility surface from the pinned source inventory, not a
+claim that every implementation is immediately required by the Phase 2 exit
+gate.
+
+The demo project configuration provides concrete baseline declarations:
+
+- `INST_INT` uses `SimulatedTargetInterface` with a read-side
+  `OverrideProtocol`.
+- `INST2_INT` uses the same simulated interface with a read/write
+  `OverrideProtocol`.
+- `TEMPLATED_INT` uses `templated_interface.rb` and declares a
+  `TEMPLATE` protocol with delimiter bytes.
+- `SYSTEM_INT` uses `cmd_tlm_server_interface.rb`.
+- `DART_INT` uses `dart_status_interface.rb`.
+- `EXAMPLE_INT` uses an example TCP-style interface.
+- `INST_ROUTER` uses `TcpipServerInterface` with `LENGTH 32 16 7`, listens on
+  port 2055, and routes packets to `INST_INT`.
+
+For a transport implementation, this inventory establishes three separate
+concerns:
+
+1. A **stream** reads and writes a byte connection. `TcpipClientStream`,
+   `TcpipSocketStream`, and `SerialStream` are concrete I/O sources.
+2. An **interface** owns lifecycle, connection policy, target routing,
+   reconnect behavior, and read/write access to streams and protocols.
+3. A **protocol** transforms a stream byte sequence into packet candidates or
+   transforms outgoing packets before writing.
+
+Phase 2 should implement protocols incrementally and prove behavior with
+in-memory streams before platform-specific I/O backends.
+
+### Protocol scope
+
+The roadmap protocol terms map to the following target behavior:
+
+| COSMOS behavior | Phase 2 implementation target |
+| --- | --- |
+| Fixed | Reads or writes packets with a fixed-width framing rule and preserves incomplete packet boundaries. |
+| Length | Uses configured length offset/width/shift metadata to determine the complete packet size. |
+| Terminated | Uses configured delimiter bytes and retains bytes spanning stream reads. |
+| CRC | Calculates or verifies framed packet CRC/checksum data according to the supported protocol arguments. |
+| Override | Changes or supplies selected packet fields before/after read or write processing without changing the immutable packet model. |
+| Ignore | Rejects selected packets or targets without leaking ignored raw bytes into telemetry consumers. |
+| Burst | Handles queued or burst-framed byte sequences where the fixture scope is reproducible. |
+| Preidentified | Uses COSMOS preidentified packet framing only when the fixture or server contract requires it. |
+| Template | Uses configured request/response delimiters and template state for the supported templated interface subset. |
+
+The inventory and corpus do not provide enough evidence to implement every
+source-level protocol variant immediately. Unsupported arguments or class
+semantics must produce a source-located diagnostic rather than a guessed
+default.
+
+### Transport scope
+
+The baseline implementation should use async traits or equivalent abstractions
+for:
+
+- TCP client and TCP server sockets;
+- UDP datagrams;
+- serial ports;
+- generic byte streams;
+- bounded reads/writes and timeouts;
+- partial reads and writes; and
+- explicit connection and shutdown state.
+
+The fixture inventory provides direct evidence for:
+
+- a TCP server router with length framing;
+- a simulated in-process interface;
+- template and override protocol declarations;
+- and the command/telemetry server and DART interfaces.
+
+It does not provide a direct Phase 0 golden record that proves every serial,
+UDP, or protocol implementation in isolation. These transports remain required
+by the roadmap but should be implemented with focused differential or
+in-memory tests and should not claim parity merely because a Ruby class exists.
+
+### Interface lifecycle scope
+
+An interface implementation will consume configuration and packet models but
+must keep runtime state separate:
+
+- `Configured`, `Starting`, `Connected`, `Disconnected`, `Reconnecting`,
+  `Stopping/Stopped`, and `Failed` states;
+- connection and reconnect policy;
+- read/write protocol chains;
+- target and router routing;
+- timeout and error policy;
+- raw bytes or packet logs only as explicitly enabled runtime features;
+- bounded queues and cancellation; and
+- source-located diagnostics where configuration declarations are available.
+
+`DONT_CONNECT`, `DONT_RECONNECT`, `DISABLE_DISCONNECT`, `RECONNECT_DELAY`,
+`LOG_RAW`, and `TARGET`-related declarations observed in the demo configuration
+are inventory inputs for lifecycle behavior, not silently ignored configuration
+fields.
+
 ## Inputs from completed phases
 
 Phase 0 provides the pinned COSMOS 4.5.2 repository revision, demo and install

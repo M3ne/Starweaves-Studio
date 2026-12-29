@@ -11,7 +11,7 @@
 
 - [x] Review the Phase 1 packet model and the public fields that Phase 2 codec
   code will consume.
-- [ ] Inventory COSMOS fixed, length, terminated, CRC, override, ignore,
+- [x] Inventory COSMOS fixed, length, terminated, CRC, override, ignore,
   TCP/IP, UDP, serial, and stream behavior required by the Phase 0 corpus.
 - [ ] Inventory conversion, processor, limits, counter, and packet-time behavior
   used by the demo and install fixtures.
