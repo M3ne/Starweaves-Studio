@@ -80,7 +80,7 @@ execution, packet encoding or telemetry decoding as Phase 1 requirements.
 
 ### Diagnostics, templates and tool configuration
 
-- [ ] Expand Ruby differential cases for malformed values and unknown keywords
+- [x] Expand Ruby differential cases for malformed values and unknown keywords
   in system, target, tool and packet contexts; check rejection, error line and
   Rust source column, and compare messages where practical.
 - [ ] Audit source locations for remaining malformed declarations and

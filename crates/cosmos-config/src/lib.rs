@@ -535,7 +535,7 @@ fn validate_system(document: &mut ConfigDocument, diagnostics: &mut Vec<Diagnost
 
         if statement.keyword == "PORT" {
             if let Some(value) = statement.arguments.get(1) {
-                if value.parse::<u16>().is_err() {
+                if !is_ruby_integer(value) {
                     diagnostics.push(error(
                         format!("'{value}' is not a valid port"),
                         statement.location.clone(),
@@ -545,6 +545,53 @@ fn validate_system(document: &mut ConfigDocument, diagnostics: &mut Vec<Diagnost
         }
     }
     diagnostics.append(&mut document.diagnostics);
+}
+
+fn is_ruby_integer(value: &str) -> bool {
+    let value = value.trim();
+    let unsigned = value.strip_prefix(['+', '-']).unwrap_or(value);
+    let (radix, digits) = if let Some(digits) = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))
+    {
+        (16, digits)
+    } else if let Some(digits) = unsigned
+        .strip_prefix("0b")
+        .or_else(|| unsigned.strip_prefix("0B"))
+    {
+        (2, digits)
+    } else if let Some(digits) = unsigned
+        .strip_prefix("0o")
+        .or_else(|| unsigned.strip_prefix("0O"))
+    {
+        (8, digits)
+    } else if let Some(digits) = unsigned
+        .strip_prefix("0d")
+        .or_else(|| unsigned.strip_prefix("0D"))
+    {
+        (10, digits)
+    } else if unsigned.len() > 1 && unsigned.starts_with('0') {
+        (8, unsigned)
+    } else {
+        (10, unsigned)
+    };
+    let mut previous_digit = false;
+    let mut found_digit = false;
+    for character in digits.chars() {
+        if character == '_' && previous_digit {
+            previous_digit = false;
+            continue;
+        }
+        let Some(digit) = character.to_digit(radix) else {
+            return false;
+        };
+        previous_digit = true;
+        found_digit = true;
+        if digit >= radix {
+            return false;
+        }
+    }
+    found_digit && previous_digit
 }
 
 fn parse_system(path: &Path, document: ConfigDocument) -> (SystemConfig, Vec<Diagnostic>) {
@@ -1009,6 +1056,17 @@ fn parse_tool(
                     statement.location.clone(),
                 ));
             }
+        }
+        let invalid_integer = match statement.keyword.as_str() {
+            "NUM_COLUMNS" => statement.arguments.first(),
+            "TOOL_FONT" | "LABEL_FONT" => statement.arguments.get(1),
+            _ => None,
+        };
+        if invalid_integer.is_some_and(|value| !is_ruby_integer(value)) {
+            diagnostics.push(error(
+                format!("'{}' requires an integer argument", statement.keyword),
+                statement.location.clone(),
+            ));
         }
     }
     diagnostics.extend(document.diagnostics);
@@ -1497,6 +1555,17 @@ mod tests {
         assert_eq!(document.statements[1].quoted_arguments, [false, false]);
         assert_eq!(document.statements[0].location.line, 1);
         assert_eq!(document.statements[1].location.column, 1);
+    }
+
+    #[test]
+    fn validates_ruby_integer_syntax_without_range_limits() {
+        for value in ["0", "+12", "-12", "0x1f90", "0b10", "0o10", "010", "1_000"] {
+            assert!(is_ruby_integer(value), "{value}");
+        }
+        for value in ["", "+", "08", "0x", "0x_1", "1__0", "1_", "nope"] {
+            assert!(!is_ruby_integer(value), "{value}");
+        }
+        assert!(is_ruby_integer("999999999999999999999999999999999999"));
     }
 
     #[test]

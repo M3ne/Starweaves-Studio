@@ -63,6 +63,19 @@ try {
         (($diagnosticSnapshot -join "`n") + "`n"),
         (New-Object System.Text.UTF8Encoding($false))
     )
+    $configurationDiagnosticSnapshot = docker run --rm --entrypoint ruby $image /phase0/configuration-diagnostics.rb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not generate configuration diagnostic cases"
+    }
+    $configurationDiagnosticCases = $configurationDiagnosticSnapshot | ConvertFrom-Json
+    if (@($configurationDiagnosticCases).Count -ne 14) {
+        throw "Invalid configuration diagnostic cases"
+    }
+    [System.IO.File]::WriteAllText(
+        (Join-Path $goldenOutput "configuration_diagnostics.json"),
+        (($configurationDiagnosticSnapshot -join "`n") + "`n"),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
     $limitsSnapshot = docker run --rm --entrypoint ruby $image /phase0/limits-diagnostics.rb
     if ($LASTEXITCODE -ne 0) {
         throw "Could not generate limits diagnostic cases"

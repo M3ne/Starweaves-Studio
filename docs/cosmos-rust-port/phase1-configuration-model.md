@@ -159,6 +159,11 @@ Ruby supplies an XML parser error line for the malformed XML case but not for
 the missing-reference cases.
 Diagnostic messages, arbitrary ERB behavior, and every malformed declaration
 are not yet compared.
+Fourteen Ruby-backed configuration cases now compare malformed values and
+unknown keywords across system, target, launcher tool and packet contexts.
+Ruby integer syntax is used for ports without imposing a `u16` range;
+launcher numeric settings validate integer syntax without evaluating tool
+runtime behavior.
 
 ## Verification
 
@@ -244,17 +249,14 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Extend baseline comparisons to custom response and processor classes and
-   other model fields. Extend conversion coverage to custom classes.
-   Extend limits declaration and diagnostic comparisons beyond the covered
-   numeric formats and documented range differences.
-2. Expand malformed-input and unknown-keyword differential tests, including
-   context-dependent tool syntax and source-located diagnostic behavior.
-3. Expand generated and overridden object comparisons beyond the covered
-   `SYSTEM META` cases and implicit-target tests.
-4. Extend source-location checks to remaining malformed and unsupported inputs,
-   and decide/document support for remaining project template constructs and
-   tool semantics.
+1. Extend source-location checks to remaining malformed declarations and
+   unsupported templates, including nested tool partials and expanded loops.
+2. Inventory template constructs used by existing projects and implement the
+   required safe subset or document source-located unsupported constructs.
+3. Compare context-dependent tool syntax and arity with Ruby without applying
+   global rules to overloaded keywords.
+4. Document remaining intentional diagnostic, template and discovery
+   differences.
 
 XTCE work is tracked separately in [TODO_XTCE.md](../../TODO_XTCE.md).
 

@@ -4402,6 +4402,115 @@ mod tests {
     }
 
     #[test]
+    fn configuration_diagnostics_match_ruby_reference() {
+        use serde_json::Value;
+
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../corpus/golden/configuration_diagnostics.json"
+        ))
+        .expect("Ruby configuration diagnostic cases");
+        assert_eq!(cases.len(), 14);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let context = case["context"].as_str().unwrap();
+            let source = case["source"].as_str().unwrap();
+            if context == "packet" {
+                let parsed = parse_packet_file("packet.txt", source);
+                let expected = case["error"].clone();
+                if expected.is_null() {
+                    assert!(parsed.diagnostics.is_empty(), "{name}");
+                } else {
+                    let diagnostic = parsed
+                        .diagnostics
+                        .iter()
+                        .find(|diagnostic| diagnostic.location.path == Path::new("packet.txt"))
+                        .unwrap_or_else(|| panic!("{name}: {:?}", parsed.diagnostics));
+                    assert_eq!(
+                        diagnostic.location.line as u64,
+                        expected["line"].as_u64().unwrap(),
+                        "{name}"
+                    );
+                    assert_eq!(diagnostic.location.column, 3, "{name}");
+                }
+                continue;
+            }
+
+            let nonce = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let root = std::env::temp_dir().join(format!(
+                "starweaves-config-diagnostics-{}-{nonce}-{name}",
+                std::process::id()
+            ));
+            fs::create_dir_all(root.join("system")).unwrap();
+            let source_path = match context {
+                "system" => {
+                    let path = root.join("system").join("system.txt");
+                    fs::write(&path, source).unwrap();
+                    path
+                }
+                "target" => {
+                    fs::write(
+                        root.join("system").join("system.txt"),
+                        "DECLARE_TARGET TEST\n",
+                    )
+                    .unwrap();
+                    let path = root.join("targets").join("TEST").join("target.txt");
+                    fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    fs::write(&path, source).unwrap();
+                    path
+                }
+                "tool" => {
+                    fs::write(root.join("system").join("system.txt"), "").unwrap();
+                    let path = root.join("tools").join("launcher").join("launcher.txt");
+                    fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    fs::write(&path, source).unwrap();
+                    path
+                }
+                _ => panic!("unexpected context: {context}"),
+            };
+            let loaded = load_project_model(&root);
+            let relevant: Vec<_> = loaded
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| {
+                    diagnostic.location.path == source_path
+                        && !diagnostic.message.contains("SYSTEM META is missing")
+                })
+                .collect();
+            if case["error"].is_null() {
+                assert!(relevant.is_empty(), "{name}: {relevant:?}");
+            } else {
+                let expected_line = case["error"]["line"].as_u64().unwrap_or(1);
+                let diagnostic = relevant
+                    .iter()
+                    .find(|diagnostic| diagnostic.location.line as u64 == expected_line)
+                    .unwrap_or_else(|| panic!("{name}: {:?}", loaded.diagnostics));
+                let message = match name {
+                    "system_unknown_keyword" => "unknown system keyword",
+                    "system_missing_port_value" => "invalid parameters for 'PORT'",
+                    "system_invalid_port" => "not a valid port",
+                    "target_unknown_keyword" => "unknown target keyword",
+                    "target_missing_commands_file" => "invalid parameters for 'COMMANDS'",
+                    "target_extra_mode_argument" => "invalid parameters for 'TLM_UNIQUE_ID_MODE'",
+                    "tool_unknown_keyword" => "unknown tool keyword",
+                    "tool_missing_title" => "invalid parameters for 'TITLE'",
+                    "tool_invalid_columns" => "'NUM_COLUMNS' requires an integer argument",
+                    "tool_invalid_font_size" => "'TOOL_FONT' requires an integer argument",
+                    _ => panic!("unexpected Ruby error: {name}"),
+                };
+                assert!(
+                    diagnostic.message.contains(message),
+                    "{name}: {diagnostic:?}"
+                );
+                assert_eq!(diagnostic.location.column, 1, "{name}");
+            }
+            fs::remove_dir_all(&root).unwrap();
+        }
+    }
+
+    #[test]
     fn generic_conversion_overrides_match_ruby() {
         let reference: serde_json::Value = serde_json::from_str(include_str!(
             "../../../corpus/golden/conversion_overrides.json"

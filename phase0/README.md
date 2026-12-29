@@ -50,6 +50,8 @@ invalid metadata telemetry, command conflicts, and packet/item overrides that
 flow into the generated metadata command.
 The `phase0/packet-diagnostics.rb` cases capture malformed packet errors and
 Ruby's duplicate-item behavior.
+The `phase0/configuration-diagnostics.rb` cases compare malformed values and
+unknown keywords in system, target, launcher tool and packet contexts.
 The `phase0/limits-diagnostics.rb` cases compare limits declaration validation,
 numeric persistence and decimal threshold formats, and diagnostic locations
 with Ruby. It also covers hexadecimal thresholds, rounding and range boundaries;
