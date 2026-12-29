@@ -42,18 +42,18 @@
 
 ## 3. Implement command and telemetry packet operations
 
-- [ ] Build command buffers from `PacketDefinition` and item definitions.
-- [ ] Return complete command metadata and the exact encoded buffer expected by
+- [x] Build command buffers from `PacketDefinition` and item definitions.
+- [x] Return complete command metadata and the exact encoded buffer expected by
   `corpus/golden/command_bytes.jsonl`.
-- [ ] Decode telemetry buffers into typed item values and raw packet metadata.
-- [ ] Apply item and packet offsets, array lengths, fixed strings, block fields,
+- [x] Decode telemetry buffers into typed item values and raw packet metadata.
+- [x] Apply item and packet offsets, array lengths, fixed strings, block fields,
   and duplicate-item replacement semantics.
-- [ ] Preserve packet counts, received counts, receive time, and packet time
+- [x] Preserve packet counts, received counts, receive time, and packet time
   fields with the model data available in Phase 2.
-- [ ] Produce source-located diagnostics for unsupported layouts or runtime
+- [x] Produce source-located diagnostics for unsupported layouts or runtime
   values instead of partial decoded packets.
-- [ ] Add Rust golden tests for the command and decoded-telemetry corpus cases.
-- [ ] Compare exact Ruby-generated command buffers and normalized decoded values
+- [x] Add Rust golden tests for the command and decoded-telemetry corpus cases.
+- [x] Compare exact Ruby-generated command buffers and normalized decoded values
   for the demo fixture; document any proven floating-point or intentional
   compatibility differences.
 

@@ -21,13 +21,15 @@ replay persistence, procedures, or the desktop workbench. Those remain Phase 3,
 Phase 4, and Phase 5 work.
 
 **Current status:** Phase 2 planning is complete and bit/byte codec primitive
-implementation has started.
+and command/telemetry operation implementation has started.
 The Phase 1 model and configuration crates are implemented, while
 `cosmos-codec` now contains bit-buffer primitives and unit coverage, while
 `cosmos-transport` currently remains a crate boundary.
 The compatibility artifacts for command bytes, decoded telemetry, and limits
 transitions already exist. Command/telemetry operations and transport
-implementations have not yet been added.
+implementations are partially implemented: command golden cases and a demo
+telemetry decode case pass, with conversions, limits, and transport work still
+open.
 
 ## Phase 1 packet-model review
 

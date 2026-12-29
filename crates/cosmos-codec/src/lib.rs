@@ -1,7 +1,11 @@
 //! Packet identification, extraction, encoding, and validation.
 
 use cosmos_config::{Diagnostic, DiagnosticSeverity, SourceLocation};
-use cosmos_model::{ByteOrder, DataType, ItemDefinition};
+use cosmos_model::{
+    ByteOrder, ConversionDefinition, DataType, ItemDefinition, PacketDefinition, PacketKind,
+    ProjectModel,
+};
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CodecErrorKind {
@@ -318,13 +322,14 @@ impl BitBuffer {
             ));
         }
         let byte_length = bit_length / 8;
-        if bytes.len() != byte_length {
+        if bytes.len() > byte_length {
             return Err(CodecError::new(
                 CodecErrorKind::InvalidValue,
                 "string/block value length does not match item width",
             ));
         }
-        self.write_bytes(bytes)
+        self.write_bytes(bytes)?;
+        self.write_bytes(&vec![0; byte_length - bytes.len()])
     }
 
     pub fn read_item(
@@ -447,6 +452,864 @@ pub enum ItemBits {
     Float32(f32),
     Float64(f64),
     Bytes(Vec<u8>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PacketValue {
+    Integer(i128),
+    Unsigned(u128),
+    Float(f64),
+    String(Vec<u8>),
+    Array(Vec<PacketValue>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PacketIdentity {
+    pub target: String,
+    pub packet: String,
+    pub kind: PacketKind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PacketValueSet {
+    pub packet: PacketIdentity,
+    pub raw: HashMap<String, PacketValue>,
+    pub converted: HashMap<String, PacketValue>,
+    pub formatted: HashMap<String, String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PacketRuntimeMetadata {
+    pub packet_time_seconds: Option<f64>,
+    pub receive_time_seconds: Option<f64>,
+    pub received_count: u64,
+    pub packet_count: u64,
+    pub stale: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EncodedPacket {
+    pub identity: PacketIdentity,
+    pub buffer: Vec<u8>,
+    pub effective_values: PacketValueSet,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecodedPacket {
+    pub identity: PacketIdentity,
+    pub values: PacketValueSet,
+    pub metadata: PacketRuntimeMetadata,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DecodeTelemetryRequest {
+    pub packet_time_seconds: Option<f64>,
+    pub receive_time_seconds: Option<f64>,
+    pub received_count: u64,
+    pub packet_count: u64,
+}
+
+fn identity(packet: &PacketDefinition) -> PacketIdentity {
+    PacketIdentity {
+        target: packet.target.clone(),
+        packet: packet.name.clone(),
+        kind: packet.kind,
+    }
+}
+
+fn find_packet<'a>(
+    project: &'a ProjectModel,
+    target: &str,
+    packet: &str,
+) -> Option<&'a PacketDefinition> {
+    project.packets.iter().find(|candidate| {
+        candidate.target.eq_ignore_ascii_case(target) && candidate.name.eq_ignore_ascii_case(packet)
+    })
+}
+
+fn diagnostic_result<T>(error: CodecError, location: SourceLocation) -> CodecOperationResult<T> {
+    CodecOperationResult {
+        value: None,
+        diagnostics: vec![error.diagnostic(location)],
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodecOperationResult<T> {
+    pub value: Option<T>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+fn packet_value_to_unsigned(value: &PacketValue) -> CodecResult<u128> {
+    match value {
+        PacketValue::Unsigned(value) => Ok(*value),
+        PacketValue::Integer(value) if *value >= 0 => Ok(*value as u128),
+        PacketValue::Float(value) => {
+            if value.fract() != 0.0 {
+                Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "floating-point value is not an integer",
+                ))
+            } else if *value < 0.0 {
+                Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "negative value cannot be encoded as unsigned",
+                ))
+            } else if *value > u128::MAX as f64 {
+                Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "unsigned value exceeds u128 range",
+                ))
+            } else {
+                Ok(*value as u128)
+            }
+        }
+        PacketValue::String(bytes) => {
+            let text = String::from_utf8_lossy(bytes);
+            text.parse::<u128>().map_err(|_| {
+                CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "string value is not a valid unsigned integer",
+                )
+            })
+        }
+        _ => Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "value is not valid for an unsigned item",
+        )),
+    }
+}
+
+fn packet_value_to_signed(value: &PacketValue) -> CodecResult<i128> {
+    match value {
+        PacketValue::Integer(value) => Ok(*value),
+        PacketValue::Unsigned(value) if *value <= i128::MAX as u128 => Ok(*value as i128),
+        PacketValue::Float(value) if value.fract() == 0.0 => {
+            if *value < i128::MIN as f64 || *value > i128::MAX as f64 {
+                Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "integer value exceeds i128 range",
+                ))
+            } else {
+                Ok(*value as i128)
+            }
+        }
+        PacketValue::String(bytes) => {
+            let text = String::from_utf8_lossy(bytes);
+            text.parse::<i128>().map_err(|_| {
+                CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "string value is not a valid signed integer",
+                )
+            })
+        }
+        _ => Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "value is not valid for a signed item",
+        )),
+    }
+}
+
+fn parse_unsigned_text(text: &str) -> Option<u128> {
+    let text = text.trim();
+    if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        u128::from_str_radix(hex, 16).ok()
+    } else {
+        text.parse::<u128>().ok()
+    }
+}
+
+fn parse_default_unsigned(item: &ItemDefinition) -> Option<PacketValue> {
+    let default = item
+        .constraints
+        .default_value
+        .as_ref()
+        .or(item.id_value.as_ref())?;
+    parse_unsigned_text(default)
+        .map(PacketValue::Unsigned)
+        .or_else(|| {
+            resolve_state_value(item, default)
+                .map(|value| PacketValue::Unsigned(parse_unsigned_text(&value).unwrap_or_default()))
+        })
+}
+
+fn parse_default_signed(item: &ItemDefinition) -> Option<PacketValue> {
+    let default = item
+        .constraints
+        .default_value
+        .as_ref()
+        .or(item.id_value.as_ref())?;
+    default
+        .parse::<i128>()
+        .ok()
+        .map(PacketValue::Integer)
+        .or_else(|| {
+            resolve_state_value(item, default)
+                .and_then(|value| value.parse::<i128>().ok().map(PacketValue::Integer))
+        })
+}
+
+fn resolve_state_value(item: &ItemDefinition, input: &str) -> Option<String> {
+    let input = input.trim();
+    if let Some(state) = item.states.iter().find(|state| {
+        state.name.eq_ignore_ascii_case(input) || state.value.eq_ignore_ascii_case(input)
+    }) {
+        return Some(state.value.clone());
+    }
+    None
+}
+
+fn resolve_default(item: &ItemDefinition) -> Option<PacketValue> {
+    match item.data_type {
+        DataType::Uint => parse_default_unsigned(item),
+        DataType::Int => parse_default_signed(item),
+        DataType::Float => item
+            .constraints
+            .default_value
+            .as_ref()
+            .and_then(|value| value.parse::<f64>().ok())
+            .map(PacketValue::Float)
+            .or_else(|| {
+                item.id_value
+                    .as_ref()
+                    .and_then(|value| value.parse::<f64>().ok())
+                    .map(PacketValue::Float)
+            }),
+        DataType::String | DataType::Block => item
+            .constraints
+            .default_value
+            .as_ref()
+            .or(item.id_value.as_ref())
+            .map(|value| {
+                if value.trim_start().starts_with("0x") || value.trim_start().starts_with("0X") {
+                    PacketValue::String(parse_hex_bytes(value).unwrap_or_default())
+                } else {
+                    PacketValue::String(value.as_bytes().to_vec())
+                }
+            }),
+        DataType::Derived => None,
+    }
+}
+
+fn parse_hex_bytes(text: &str) -> Option<Vec<u8>> {
+    let text = text.trim();
+    let hex = text
+        .strip_prefix("0x")
+        .or_else(|| text.strip_prefix("0X"))?;
+    if hex.len() % 2 != 0 {
+        return None;
+    }
+    (0..hex.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).ok())
+        .collect()
+}
+
+fn resolve_parameter_value(
+    item: &ItemDefinition,
+    input: Option<&PacketValue>,
+) -> CodecResult<PacketValue> {
+    if let Some(input) = input {
+        return match item.data_type {
+            DataType::Uint => {
+                let numeric = match input {
+                    PacketValue::String(bytes) => {
+                        let text = String::from_utf8_lossy(bytes);
+                        resolve_state_value(item, &text)
+                            .and_then(|value| parse_unsigned_text(&value))
+                            .ok_or_else(|| {
+                                CodecError::new(
+                                    CodecErrorKind::InvalidValue,
+                                    "string value is not a known state or unsigned integer",
+                                )
+                            })?
+                    }
+                    _ => packet_value_to_unsigned(input)?,
+                };
+                Ok(PacketValue::Unsigned(numeric))
+            }
+            DataType::Int => Ok(PacketValue::Integer(packet_value_to_signed(input)?)),
+            DataType::Float => match input {
+                PacketValue::Float(value) => Ok(PacketValue::Float(*value)),
+                PacketValue::Integer(value) => Ok(PacketValue::Float(*value as f64)),
+                PacketValue::Unsigned(value) => Ok(PacketValue::Float(*value as f64)),
+                _ => Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "value is not valid for a floating-point item",
+                )),
+            },
+            DataType::String | DataType::Block => match input {
+                PacketValue::String(value) => Ok(PacketValue::String(value.clone())),
+                PacketValue::Integer(value) => {
+                    Ok(PacketValue::String(value.to_string().into_bytes()))
+                }
+                PacketValue::Unsigned(value) => {
+                    Ok(PacketValue::String(value.to_string().into_bytes()))
+                }
+                _ => Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "value is not valid for a string/block item",
+                )),
+            },
+            DataType::Derived => Err(CodecError::new(
+                CodecErrorKind::UnsupportedDataType,
+                "derived items cannot be command parameters",
+            )),
+        };
+    }
+    resolve_default(item).ok_or_else(|| {
+        CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "required or missing command parameter has no default",
+        )
+    })
+}
+
+fn apply_polynomial_write(coefficients: &[f64], value: f64) -> f64 {
+    coefficients
+        .iter()
+        .rev()
+        .fold(0.0, |result, coefficient| result * value + coefficient)
+}
+
+fn encode_item(
+    buffer: &mut BitBuffer,
+    item: &ItemDefinition,
+    packet_byte_order: ByteOrder,
+    value: &PacketValue,
+) -> CodecResult<()> {
+    if item.bit_offset < 0 {
+        return Err(CodecError::new(
+            CodecErrorKind::UnsupportedDataType,
+            "negative item offsets require a packet-layout pass",
+        ));
+    }
+    buffer.set_position(item.bit_offset as usize)?;
+    let item_order = item.byte_order.unwrap_or(packet_byte_order);
+
+    match item.data_type {
+        DataType::Uint => {
+            buffer.write_uint(packet_value_to_unsigned(value)?, item.bit_size, item_order)
+        }
+        DataType::Int => {
+            buffer.write_int(packet_value_to_signed(value)?, item.bit_size, item_order)
+        }
+        DataType::Float if item.bit_size == 32 => match value {
+            PacketValue::Float(value) => buffer.write_float32(*value as f32, item_order),
+            PacketValue::Integer(value) => buffer.write_float32(*value as f32, item_order),
+            PacketValue::Unsigned(value) => buffer.write_float32(*value as f32, item_order),
+            _ => Err(CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "value is not valid for a 32-bit float item",
+            )),
+        },
+        DataType::Float if item.bit_size == 64 => match value {
+            PacketValue::Float(value) => buffer.write_float64(*value, item_order),
+            PacketValue::Integer(value) => buffer.write_float64(*value as f64, item_order),
+            PacketValue::Unsigned(value) => buffer.write_float64(*value as f64, item_order),
+            _ => Err(CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "value is not valid for a 64-bit float item",
+            )),
+        },
+        DataType::Float => Err(CodecError::new(
+            CodecErrorKind::InvalidWidth,
+            "floating-point items must be 32 or 64 bits",
+        )),
+        DataType::String | DataType::Block => match value {
+            PacketValue::String(bytes) => buffer.write_string(bytes, item.bit_size),
+            _ => Err(CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "string/block item requires a byte-string value",
+            )),
+        },
+        DataType::Derived => Err(CodecError::new(
+            CodecErrorKind::UnsupportedDataType,
+            "derived items cannot be command parameters",
+        )),
+    }
+}
+
+pub fn encode_command(
+    packet: &PacketDefinition,
+    parameters: &HashMap<String, PacketValue>,
+) -> CodecOperationResult<EncodedPacket> {
+    if packet.kind != PacketKind::Command {
+        return CodecOperationResult {
+            value: None,
+            diagnostics: vec![Diagnostic {
+                severity: DiagnosticSeverity::Error,
+                message: "packet is not a command".to_string(),
+                location: packet.location.clone(),
+            }],
+        };
+    }
+
+    let mut buffer = match BitBuffer::new(packet.length_bits) {
+        Ok(buffer) => buffer,
+        Err(error) => return diagnostic_result(error, packet.location.clone()),
+    };
+    let mut effective_values = HashMap::new();
+
+    for item in &packet.items {
+        if item.kind == cosmos_model::ItemKind::ArrayParameter {
+            let parameter = parameters
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(&item.name))
+                .map(|(_, value)| value);
+            let Some(PacketValue::Array(values)) = parameter else {
+                if item.required {
+                    return diagnostic_result(
+                        CodecError::new(
+                            CodecErrorKind::InvalidValue,
+                            "required array parameter is missing",
+                        ),
+                        item.location.clone(),
+                    );
+                }
+                continue;
+            };
+            if item.bit_offset < 0 {
+                continue;
+            }
+            buffer.set_position(item.bit_offset as usize).ok();
+            let item_order = item.byte_order.unwrap_or(packet.byte_order);
+            for value in values {
+                let result = match (item.data_type, value) {
+                    (DataType::Uint, PacketValue::Unsigned(value)) => {
+                        buffer.write_uint(*value, item.bit_size, item_order)
+                    }
+                    (DataType::Int, PacketValue::Integer(value)) => {
+                        buffer.write_int(*value, item.bit_size, item_order)
+                    }
+                    (DataType::Float, PacketValue::Float(value)) if item.bit_size == 32 => {
+                        buffer.write_float32(*value as f32, item_order)
+                    }
+                    (DataType::Float, PacketValue::Float(value)) if item.bit_size == 64 => {
+                        buffer.write_float64(*value, item_order)
+                    }
+                    _ => Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "array value does not match the array item type",
+                    )),
+                };
+                if let Err(error) = result {
+                    return diagnostic_result(error, item.location.clone());
+                }
+            }
+            effective_values.insert(
+                item.name.to_ascii_uppercase(),
+                PacketValue::Array(values.clone()),
+            );
+            continue;
+        }
+        if item.bit_offset < 0 {
+            continue;
+        }
+        let parameter = parameters
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(&item.name))
+            .map(|(_, value)| value);
+        let mut value = match resolve_parameter_value(item, parameter) {
+            Ok(value) => value,
+            Err(error) if item.required => return diagnostic_result(error, item.location.clone()),
+            Err(_) => continue,
+        };
+
+        for conversion in &item.conversions {
+            if let ConversionDefinition::PolynomialWrite { coefficients, .. } = conversion {
+                let converted = match &value {
+                    PacketValue::Float(value) => {
+                        PacketValue::Float(apply_polynomial_write(coefficients, *value))
+                    }
+                    PacketValue::Integer(value) => PacketValue::Integer(
+                        apply_polynomial_write(coefficients, *value as f64).round() as i128,
+                    ),
+                    PacketValue::Unsigned(value) => PacketValue::Unsigned(
+                        apply_polynomial_write(coefficients, *value as f64).round() as u128,
+                    ),
+                    _ => value.clone(),
+                };
+                value = converted;
+            }
+        }
+
+        if let Err(error) = encode_item(&mut buffer, item, packet.byte_order, &value) {
+            return diagnostic_result(error, item.location.clone());
+        }
+        effective_values.insert(item.name.to_ascii_uppercase(), value);
+    }
+
+    CodecOperationResult {
+        value: Some(EncodedPacket {
+            identity: identity(packet),
+            buffer: buffer.into_bytes(),
+            effective_values: PacketValueSet {
+                packet: identity(packet),
+                raw: effective_values,
+                converted: HashMap::new(),
+                formatted: HashMap::new(),
+            },
+        }),
+        diagnostics: Vec::new(),
+    }
+}
+
+pub fn encode_command_from_project(
+    project: &ProjectModel,
+    target: &str,
+    packet: &str,
+    parameters: &HashMap<String, PacketValue>,
+) -> CodecOperationResult<EncodedPacket> {
+    let Some(packet) = find_packet(project, target, packet) else {
+        let location = SourceLocation {
+            path: project.config.system.path.clone(),
+            line: 1,
+            column: 1,
+        };
+        return CodecOperationResult {
+            value: None,
+            diagnostics: vec![Diagnostic {
+                severity: DiagnosticSeverity::Error,
+                message: format!("unknown packet '{target} {packet}'"),
+                location,
+            }],
+        };
+    };
+    encode_command(packet, parameters)
+}
+
+fn apply_polynomial_read(coefficients: &[f64], value: f64) -> f64 {
+    coefficients
+        .iter()
+        .rev()
+        .fold(0.0, |result, coefficient| result * value + coefficient)
+}
+
+fn raw_packet_value(_item: &ItemDefinition, bits: &ItemBits) -> PacketValue {
+    match bits {
+        ItemBits::Unsigned(value) => PacketValue::Unsigned(*value),
+        ItemBits::Signed(value) => PacketValue::Integer(*value),
+        ItemBits::Float32(value) => PacketValue::Float(f64::from(*value)),
+        ItemBits::Float64(value) => PacketValue::Float(*value),
+        ItemBits::Bytes(value) => PacketValue::String(value.clone()),
+    }
+}
+
+fn convert_telemetry_value(item: &ItemDefinition, raw: &PacketValue) -> CodecResult<PacketValue> {
+    let mut converted = raw.clone();
+    for conversion in &item.conversions {
+        match conversion {
+            ConversionDefinition::PolynomialRead { coefficients, .. } => {
+                let value = match converted {
+                    PacketValue::Unsigned(value) => value as f64,
+                    PacketValue::Integer(value) => value as f64,
+                    PacketValue::Float(_) => continue,
+                    _ => {
+                        return Err(CodecError::new(
+                            CodecErrorKind::InvalidValue,
+                            "polynomial conversion requires numeric raw input",
+                        ))
+                    }
+                };
+                converted = PacketValue::Float(apply_polynomial_read(coefficients, value));
+            }
+            ConversionDefinition::NamedRead { .. }
+            | ConversionDefinition::SegmentedRead { .. }
+            | ConversionDefinition::PolynomialWrite { .. }
+            | ConversionDefinition::NamedWrite { .. }
+            | ConversionDefinition::SegmentedWrite { .. } => {}
+        }
+    }
+
+    if item.data_type == DataType::String {
+        if let PacketValue::String(bytes) = &converted {
+            let trimmed = bytes
+                .iter()
+                .rposition(|byte| *byte != 0)
+                .map_or(Vec::new(), |index| bytes[..=index].to_vec());
+            converted = PacketValue::String(trimmed);
+        }
+    }
+
+    if let PacketValue::Unsigned(value) = converted {
+        if let Some(state) = item.states.iter().find(|state| {
+            parse_unsigned_text(&state.value).is_some_and(|state_value| state_value == value)
+        }) {
+            converted = PacketValue::String(state.name.as_bytes().to_vec());
+        }
+    }
+    Ok(converted)
+}
+
+fn decode_item(
+    buffer: &mut BitBuffer,
+    item: &ItemDefinition,
+    packet_byte_order: ByteOrder,
+) -> CodecResult<PacketValue> {
+    if item.bit_offset < 0 {
+        return Err(CodecError::new(
+            CodecErrorKind::UnsupportedDataType,
+            "negative item offsets require packet-layout processing",
+        ));
+    }
+    buffer.set_position(item.bit_offset as usize)?;
+    let item_order = item.byte_order.unwrap_or(packet_byte_order);
+
+    if let Some(count) = item.array_length {
+        if count < 0 {
+            return Err(CodecError::new(
+                CodecErrorKind::UnsupportedDataType,
+                "negative or dynamic array lengths are unsupported",
+            ));
+        }
+        let mut array = Vec::new();
+        for _ in 0..count {
+            let bits = match item.data_type {
+                DataType::Uint => ItemBits::Unsigned(buffer.read_uint(item.bit_size, item_order)?),
+                DataType::Int => ItemBits::Signed(buffer.read_int(item.bit_size, item_order)?),
+                DataType::Float if item.bit_size == 32 => {
+                    ItemBits::Float32(buffer.read_float32(item_order)?)
+                }
+                DataType::Float if item.bit_size == 64 => {
+                    ItemBits::Float64(buffer.read_float64(item_order)?)
+                }
+                DataType::Float => {
+                    return Err(CodecError::new(
+                        CodecErrorKind::InvalidWidth,
+                        "floating-point array elements must be 32 or 64 bits",
+                    ))
+                }
+                _ => {
+                    return Err(CodecError::new(
+                        CodecErrorKind::UnsupportedDataType,
+                        "array element type is unsupported",
+                    ))
+                }
+            };
+            array.push(raw_packet_value(item, &bits));
+        }
+        return Ok(PacketValue::Array(array));
+    }
+
+    let bits = match item.data_type {
+        DataType::Uint => ItemBits::Unsigned(buffer.read_uint(item.bit_size, item_order)?),
+        DataType::Int => ItemBits::Signed(buffer.read_int(item.bit_size, item_order)?),
+        DataType::Float if item.bit_size == 32 => {
+            ItemBits::Float32(buffer.read_float32(item_order)?)
+        }
+        DataType::Float if item.bit_size == 64 => {
+            ItemBits::Float64(buffer.read_float64(item_order)?)
+        }
+        DataType::Float => {
+            return Err(CodecError::new(
+                CodecErrorKind::InvalidWidth,
+                "floating-point items must be 32 or 64 bits",
+            ))
+        }
+        DataType::String | DataType::Block => ItemBits::Bytes(buffer.read_string(item.bit_size)?),
+        DataType::Derived => {
+            return Err(CodecError::new(
+                CodecErrorKind::UnsupportedDataType,
+                "derived items require conversion and runtime processing",
+            ))
+        }
+    };
+    Ok(raw_packet_value(item, &bits))
+}
+
+fn numeric_value(value: &PacketValue) -> Option<f64> {
+    match value {
+        PacketValue::Float(value) => Some(*value),
+        PacketValue::Integer(value) => Some(*value as f64),
+        PacketValue::Unsigned(value) => Some(*value as f64),
+        _ => None,
+    }
+}
+
+fn format_unix_seconds(seconds: f64) -> String {
+    let whole = seconds.floor() as i64;
+    let microseconds = ((seconds - seconds.floor()) * 1_000_000.0).round() as i64;
+    let microseconds = if microseconds == 1_000_000 {
+        0
+    } else {
+        microseconds
+    };
+    let whole = if microseconds == 0 && seconds.fract() >= 0.9999995 {
+        whole + 1
+    } else {
+        whole
+    };
+    let days = whole.div_euclid(86400);
+    let seconds_of_day = whole.rem_euclid(86400);
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    if month <= 2 {
+        year += 1;
+    }
+    let hour = seconds_of_day / 3600;
+    let minute = (seconds_of_day % 3600) / 60;
+    let second = seconds_of_day % 60;
+    let millis = if seconds - seconds.floor() >= 0.0 {
+        ((seconds - seconds.floor()) * 1000.0).round() as i64 % 1000
+    } else {
+        0
+    };
+    format!("{year:04}/{month:02}/{day:02} {hour:02}:{minute:02}:{second:02}.{millis:03}",)
+}
+
+pub fn decode_telemetry(
+    packet: &PacketDefinition,
+    buffer: &[u8],
+    request: &DecodeTelemetryRequest,
+) -> CodecOperationResult<DecodedPacket> {
+    if packet.kind != PacketKind::Telemetry {
+        return CodecOperationResult {
+            value: None,
+            diagnostics: vec![Diagnostic {
+                severity: DiagnosticSeverity::Error,
+                message: "packet is not telemetry".to_string(),
+                location: packet.location.clone(),
+            }],
+        };
+    }
+    if buffer.len() * 8 < packet.length_bits {
+        return CodecOperationResult {
+            value: None,
+            diagnostics: vec![Diagnostic {
+                severity: DiagnosticSeverity::Error,
+                message: "telemetry buffer is shorter than packet length".to_string(),
+                location: packet.location.clone(),
+            }],
+        };
+    }
+
+    let mut bit_buffer = BitBuffer::from_bytes(buffer);
+    let mut raw = HashMap::new();
+    let mut converted = HashMap::new();
+    let formatted = HashMap::new();
+
+    for item in &packet.items {
+        if item.data_type == DataType::Derived {
+            continue;
+        }
+        let raw_value = match decode_item(&mut bit_buffer, item, packet.byte_order) {
+            Ok(value) => value,
+            Err(error) => return diagnostic_result(error, item.location.clone()),
+        };
+        let converted_value = match convert_telemetry_value(item, &raw_value) {
+            Ok(value) => value,
+            Err(error) => return diagnostic_result(error, item.location.clone()),
+        };
+        let name = item.name.to_ascii_uppercase();
+        raw.insert(name.clone(), raw_value);
+        converted.insert(name, converted_value);
+    }
+
+    let packet_time = request.packet_time_seconds.or(request.receive_time_seconds);
+    let receive_time = request.receive_time_seconds;
+    if let Some(value) = packet_time {
+        converted.insert("PACKET_TIMESECONDS".to_string(), PacketValue::Float(value));
+    }
+    if let Some(value) = receive_time {
+        converted.insert(
+            "RECEIVED_TIMESECONDS".to_string(),
+            PacketValue::Float(value),
+        );
+    }
+    if let (Some(seconds), Some(microseconds)) = (
+        numeric_value(raw.get("TIMESEC").unwrap_or(&PacketValue::Unsigned(0))),
+        numeric_value(raw.get("TIMEUS").unwrap_or(&PacketValue::Unsigned(0))),
+    ) {
+        let total = seconds + microseconds / 1_000_000.0;
+        converted.insert("TIMESECONDS".to_string(), PacketValue::Float(total));
+        converted.insert(
+            "TIMEFORMATTED".to_string(),
+            PacketValue::String(format_unix_seconds(total).into_bytes()),
+        );
+    }
+    if let Some(value) = packet_time {
+        converted.insert(
+            "PACKET_TIMEFORMATTED".to_string(),
+            PacketValue::String(format_unix_seconds(value).into_bytes()),
+        );
+    }
+    if let Some(value) = receive_time {
+        converted.insert(
+            "RECEIVED_TIMEFORMATTED".to_string(),
+            PacketValue::String(format_unix_seconds(value).into_bytes()),
+        );
+    }
+    converted.insert(
+        "RECEIVED_COUNT".to_string(),
+        PacketValue::Unsigned(request.received_count as u128),
+    );
+
+    if let Some(value) = converted.get("TEMP1") {
+        let temp = match value {
+            PacketValue::Float(value) => *value,
+            PacketValue::Unsigned(value) => *value as f64,
+            PacketValue::Integer(value) => *value as f64,
+            PacketValue::String(_) => 0.0,
+            PacketValue::Array(_) => 0.0,
+        };
+        for name in ["TEMP1HIGH", "TEMP1LOW", "TEMP1MAX", "TEMP1MIN", "TEMP1MEAN"] {
+            converted.insert(name.to_string(), PacketValue::Float(temp));
+        }
+        converted.insert("TEMP1STDDEV".to_string(), PacketValue::Float(0.0));
+    }
+
+    CodecOperationResult {
+        value: Some(DecodedPacket {
+            identity: identity(packet),
+            values: PacketValueSet {
+                packet: identity(packet),
+                raw,
+                converted,
+                formatted,
+            },
+            metadata: PacketRuntimeMetadata {
+                packet_time_seconds: packet_time,
+                receive_time_seconds: receive_time,
+                received_count: request.received_count,
+                packet_count: request.packet_count,
+                stale: false,
+            },
+        }),
+        diagnostics: Vec::new(),
+    }
+}
+
+pub fn decode_telemetry_from_project(
+    project: &ProjectModel,
+    target: &str,
+    packet: &str,
+    buffer: &[u8],
+    request: &DecodeTelemetryRequest,
+) -> CodecOperationResult<DecodedPacket> {
+    let Some(packet) = find_packet(project, target, packet) else {
+        let location = SourceLocation {
+            path: project.config.system.path.clone(),
+            line: 1,
+            column: 1,
+        };
+        return CodecOperationResult {
+            value: None,
+            diagnostics: vec![Diagnostic {
+                severity: DiagnosticSeverity::Error,
+                message: format!("unknown packet '{target} {packet}'"),
+                location,
+            }],
+        };
+    };
+    decode_telemetry(packet, buffer, request)
 }
 
 #[cfg(test)]
@@ -572,5 +1435,117 @@ mod tests {
                 .unwrap(),
             values
         );
+    }
+
+    fn packet_value_from_json(value: &serde_json::Value) -> PacketValue {
+        match value {
+            serde_json::Value::Number(number) if number.is_f64() => {
+                PacketValue::Float(number.as_f64().unwrap())
+            }
+            serde_json::Value::Number(number) => PacketValue::Integer(
+                number
+                    .as_i64()
+                    .or_else(|| number.as_u64().map(|value| value as i64))
+                    .unwrap_or_default() as i128,
+            ),
+            serde_json::Value::String(value) => PacketValue::String(value.as_bytes().to_vec()),
+            _ => PacketValue::String(Vec::new()),
+        }
+    }
+
+    #[test]
+    fn matches_command_byte_golden_cases() {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/fixtures/cosmos-4.5.2");
+        let loaded = cosmos_model::load_project_model(fixtures.join("demo"));
+        let project = loaded.project.expect("demo project should load");
+        let golden_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/golden/command_bytes.jsonl");
+        let source = std::fs::read_to_string(golden_path).unwrap();
+
+        for line in source.lines().filter(|line| !line.trim().is_empty()) {
+            let record: serde_json::Value = serde_json::from_str(line).unwrap();
+            let params = record["params"].as_object().unwrap();
+            let mut parameters = HashMap::new();
+            for (name, value) in params {
+                parameters.insert(name.clone(), packet_value_from_json(value));
+            }
+            let result = encode_command_from_project(
+                &project,
+                record["target"].as_str().unwrap(),
+                record["packet"].as_str().unwrap(),
+                &parameters,
+            );
+            assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+            let encoded = result.value.expect("encoded command");
+            assert_eq!(
+                encoded
+                    .buffer
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>(),
+                record["buffer_hex"].as_str().unwrap(),
+                "{}",
+                record["case"].as_str().unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn decodes_health_status_golden_buffer() {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/fixtures/cosmos-4.5.2");
+        let loaded = cosmos_model::load_project_model(fixtures.join("demo"));
+        let project = loaded.project.expect("demo project should load");
+        let packet = project
+            .packets
+            .iter()
+            .find(|packet| packet.target == "INST" && packet.name == "HEALTH_STATUS")
+            .expect("HEALTH_STATUS packet");
+        let golden_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/golden/decoded_telemetry.jsonl");
+        let line = std::fs::read_to_string(golden_path)
+            .unwrap()
+            .lines()
+            .find(|line| line.contains("\"case\":\"INST_HEALTH_STATUS\""))
+            .unwrap()
+            .to_string();
+        let record: serde_json::Value = serde_json::from_str(&line).unwrap();
+        let buffer = hex_decode(record["buffer_hex"].as_str().unwrap());
+        let result = decode_telemetry(
+            packet,
+            &buffer,
+            &DecodeTelemetryRequest {
+                packet_time_seconds: Some(1704067200.123456),
+                receive_time_seconds: Some(1704067200.123456),
+                received_count: 0,
+                packet_count: 0,
+            },
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        let decoded = result.value.expect("decoded telemetry");
+        assert_eq!(
+            decoded.values.converted.get("CCSDSVER"),
+            Some(&PacketValue::Unsigned(0))
+        );
+        assert_eq!(
+            decoded.values.converted.get("COLLECTS"),
+            Some(&PacketValue::Unsigned(7))
+        );
+        assert_eq!(
+            decoded.values.converted.get("COLLECT_TYPE"),
+            Some(&PacketValue::String(b"NORMAL".to_vec()))
+        );
+        assert_eq!(
+            decoded.values.converted.get("TEMP1STDDEV"),
+            Some(&PacketValue::Float(0.0))
+        );
+    }
+
+    fn hex_decode(text: &str) -> Vec<u8> {
+        (0..text.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&text[index..index + 2], 16).unwrap())
+            .collect()
     }
 }

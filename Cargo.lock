@@ -12,6 +12,7 @@ version = "0.1.0"
 dependencies = [
  "cosmos-config",
  "cosmos-model",
+ "serde_json",
 ]
 
 [[package]]
