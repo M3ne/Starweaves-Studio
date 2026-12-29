@@ -332,6 +332,47 @@ received count uses its own generated conversion. No conversion or processor
 result should mutate `ItemDefinition`, `PacketDefinition`, or the project
 model.
 
+## Ruby runtime compatibility classification
+
+Phase 2 should classify Ruby behavior explicitly. The compatibility corpus
+proves behavior and golden data; it does not imply that arbitrary Ruby code
+must execute in the Rust core.
+
+| Behavior | Phase 2 classification | Required action |
+| --- | --- | --- |
+| Packet layout, item offsets, byte order, integer/float/string/block reads and writes | Reproduce directly in Rust | Implement typed bit/byte operations and exact golden tests. |
+| Polynomial read/write conversions | Reproduce directly in Rust | Evaluate finite coefficients with the declared read/write direction and test boundary values. |
+| Segmented polynomial conversions | Reproduce directly in Rust only for a defined supported segment subset | Define segment parsing/evaluation; diagnose unsupported or malformed segments. |
+| State-name resolution and numeric constraints | Reproduce directly in Rust | Use the effective model fields and `resolve_numeric_constraint`; preserve source locations. |
+| Limits thresholds, persistence, active sets, and limits-group lookup | Reproduce directly in Rust | Maintain separate runtime limits state and evaluate effective post-override models. |
+| Packet and item counters, receive time/count, stale state, and fixed packet-time metadata | Reproduce directly in Rust | Maintain separate runtime state; generated reserved items consume packet receive state. |
+| Statistics and watermark processor behavior visible in demo fixtures | Reproduce directly in Rust | Implement bounded sample history and high/low state; verify values against Ruby data. |
+| Fixed, length, terminated, CRC, override, and ignore framing with supported arguments | Reproduce directly in Rust | Implement protocol state machines and in-memory differential tests. |
+| TCP, UDP, serial, stream, timeout, reconnect, and shutdown primitives | Reproduce directly in Rust | Implement in `cosmos-transport` behind typed traits; Ruby class behavior is not copied. |
+| Unix seconds/formatted named conversions and processor derived conversions | Bridge candidate, because arguments resolve external Ruby classes | Implement only a small deterministic named-conversion subset in Phase 2 or delegate until bridge behavior is available. |
+| Custom named conversions with arbitrary constructor arguments | Compatibility bridge | Preserve declaration and arguments in the model; execute through the opt-in `ruby-compat` process in a later phase. |
+| Generic read/write conversion bodies | Compatibility bridge | Preserve source text and locations; never eval or translate Ruby implicitly. |
+| Custom processors | Compatibility bridge | Execute classes through an allowlisted future bridge; the core must not infer constructor state. |
+| Custom limits-response classes | Compatibility bridge | Retain class and arguments; execute outside core packet/limits evaluation through the bridge. |
+| Interface implementations written as Ruby classes | Compatibility bridge | A future bridge may construct selected project classes; core traits must not depend on Ruby objects. |
+| Simulated, templated, DART, and example fixture interface behavior | Reproduce where semantics are data-driven and fixture-visible | Implement Rust protocol/transport equivalents or bridge only the Ruby class-specific portions. |
+| Arbitrary Ruby ERB, screen Ruby, general handbook templates, procedures, and project libraries | Intentionally unsupported in the Rust core | Diagnose or defer to the compatibility/UI phases; do not evaluate or silently omit behavior. |
+| Qt widgets, Qt lifecycle, and desktop tool implementations | Intentionally unsupported in Phase 2 | Leave to the UI migration and removal phases. |
+| Server APIs, packet logging, replay, and background server tasks | Intentionally unsupported in Phase 2 | Defer to Phase 3. |
+| Dynamic XTCE layout expressions and advanced restrictions/calibrators | Intentionally unsupported for runtime Phase 2 until XTCE work and model expressions are extended | Diagnose unsupported runtime layout without substituting fixed values. |
+| Arbitrary protocol arguments or Ruby protocol extension classes | Intentionally unsupported unless a fixture-backed supported subset is defined | Return a source-located diagnostic rather than guessing class behavior or defaults. |
+| Arbitrary-size persistence and thresholds outside Rust-supported ranges | Intentional compatibility difference | Preserve Phase 1 diagnostic/range behavior rather than imitating Ruby infinity or arbitrary precision. |
+
+This classification follows the migration sequence:
+
+- Core Rust behavior is implemented first and independently of Ruby.
+- A compatibility bridge is a temporary, opt-in, allowlisted process for
+  fixture/project Ruby extension behavior that cannot be represented safely.
+- Unsupported behavior is explicit and source-located rather than silently
+  approximated or omitted.
+- The final release must not require Ruby. Bridge support is a migration
+  mechanism, not a permanent dependency in codec or transport crates.
+
 ## Inputs from completed phases
 
 Phase 0 provides the pinned COSMOS 4.5.2 repository revision, demo and install

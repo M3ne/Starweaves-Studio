@@ -15,7 +15,7 @@
   TCP/IP, UDP, serial, and stream behavior required by the Phase 0 corpus.
 - [x] Inventory conversion, processor, limits, counter, and packet-time behavior
   used by the demo and install fixtures.
-- [ ] Record which Ruby runtime behaviors can be reproduced directly in Rust,
+- [x] Record which Ruby runtime behaviors can be reproduced directly in Rust,
   which require a compatibility bridge, and which are intentionally unsupported.
 - [ ] Define the public Phase 2 API shapes for packet values, encoded packets,
   decoded packets, interface state, protocol state, and diagnostics.
