@@ -111,7 +111,7 @@
   blocking cleanup.
 - [x] Add unit and integration tests using in-memory transports before adding
   OS-specific TCP, UDP, or serial backends.
-- [ ] Add source-located interface and protocol diagnostics where configuration
+- [x] Add source-located interface and protocol diagnostics where configuration
   can provide a source location.
 
 ## 7. Implement live interface lifecycle

@@ -35,7 +35,8 @@ limits transitions, statistics/watermark processors, limits groups, counters,
 and stale-state diagnostics pass. Transport traits, TCP/UDP backends, in-memory
 streams, fixed/length/terminated/CRC/override/ignore protocols, and protocol
 chains have implementation and unit coverage. Custom Ruby execution, serial
-hardware backends, and source-located interface loading remain open. Live
+hardware backends remain open. Source-located interface/protocol configuration
+diagnostics are implemented. Live
 interface lifecycle coordination is implemented with bounded queues,
 cancellation, reconnect limits, timeout handling, and graceful shutdown.
 

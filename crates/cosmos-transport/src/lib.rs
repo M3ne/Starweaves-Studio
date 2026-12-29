@@ -5,6 +5,8 @@ use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::time::Duration;
 
+pub use cosmos_config::{Diagnostic as SourceDiagnostic, DiagnosticSeverity, SourceLocation};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransportErrorKind {
     Disconnected,
@@ -18,6 +20,7 @@ pub enum TransportErrorKind {
 pub struct TransportError {
     pub kind: TransportErrorKind,
     pub message: String,
+    pub location: Option<SourceLocation>,
 }
 
 impl TransportError {
@@ -25,7 +28,21 @@ impl TransportError {
         Self {
             kind,
             message: message.into(),
+            location: None,
         }
+    }
+
+    pub fn at(mut self, location: SourceLocation) -> Self {
+        self.location = Some(location);
+        self
+    }
+
+    pub fn diagnostic(&self) -> Option<SourceDiagnostic> {
+        self.location.clone().map(|location| SourceDiagnostic {
+            severity: DiagnosticSeverity::Error,
+            message: self.message.clone(),
+            location,
+        })
     }
 }
 
@@ -48,6 +65,194 @@ pub enum ProtocolDirection {
     Read,
     Write,
     ReadWrite,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProtocolConfig {
+    pub name: String,
+    pub direction: ProtocolDirection,
+    pub arguments: Vec<String>,
+    pub location: Option<SourceLocation>,
+}
+
+impl ProtocolConfig {
+    pub fn validate(&self) -> TransportResult<()> {
+        if self.name.trim().is_empty() {
+            let error = TransportError::new(
+                TransportErrorKind::InvalidConfiguration,
+                "protocol name cannot be empty",
+            );
+            return Err(if let Some(location) = &self.location {
+                error.at(location.clone())
+            } else {
+                error
+            });
+        }
+        match self.name.as_str() {
+            "FixedProtocol"
+            | "LengthProtocol"
+            | "TerminatedProtocol"
+            | "CrcProtocol"
+            | "OverrideProtocol"
+            | "IgnorePacketProtocol"
+            | "TemplateProtocol"
+            | "BurstProtocol"
+            | "PreidentifiedProtocol" => Ok(()),
+            _ => {
+                let error = TransportError::new(
+                    TransportErrorKind::InvalidConfiguration,
+                    format!("unsupported protocol '{}'", self.name),
+                );
+                Err(if let Some(location) = &self.location {
+                    error.at(location.clone())
+                } else {
+                    error
+                })
+            }
+        }
+    }
+
+    pub fn to_protocol(&self) -> TransportResult<Box<dyn Protocol>> {
+        self.validate()?;
+        match self.name.as_str() {
+            "FixedProtocol" => {
+                let frame_size = self.arguments.first().and_then(|value| value.parse().ok());
+                let Some(frame_size) = frame_size else {
+                    let error = TransportError::new(
+                        TransportErrorKind::InvalidConfiguration,
+                        "FixedProtocol requires a positive frame size",
+                    );
+                    return Err(if let Some(location) = &self.location {
+                        error.at(location.clone())
+                    } else {
+                        error
+                    });
+                };
+                Ok(Box::new(FixedLengthProtocol::new(
+                    frame_size,
+                    self.direction,
+                )?))
+            }
+            "LengthProtocol" => {
+                if self.arguments.len() < 3 {
+                    let error = TransportError::new(
+                        TransportErrorKind::InvalidConfiguration,
+                        "LengthProtocol requires offset, width, and shift",
+                    );
+                    return Err(if let Some(location) = &self.location {
+                        error.at(location.clone())
+                    } else {
+                        error
+                    });
+                }
+                let offset = self.arguments[0].parse::<usize>().ok();
+                let width = self.arguments[1].parse::<usize>().ok();
+                let shift = self.arguments[2].parse::<i64>().ok();
+                let (Some(offset), Some(width), Some(shift)) = (offset, width, shift) else {
+                    let error = TransportError::new(
+                        TransportErrorKind::InvalidConfiguration,
+                        "LengthProtocol offset, width, and shift must be integers",
+                    );
+                    return Err(if let Some(location) = &self.location {
+                        error.at(location.clone())
+                    } else {
+                        error
+                    });
+                };
+                Ok(Box::new(LengthProtocol::new(
+                    offset,
+                    width,
+                    shift,
+                    self.direction,
+                )?))
+            }
+            "TerminatedProtocol" => {
+                let Some(delimiter) = self.arguments.first() else {
+                    let error = TransportError::new(
+                        TransportErrorKind::InvalidConfiguration,
+                        "TerminatedProtocol requires a delimiter",
+                    );
+                    return Err(if let Some(location) = &self.location {
+                        error.at(location.clone())
+                    } else {
+                        error
+                    });
+                };
+                let delimiter = parse_protocol_delimiter(delimiter).ok_or_else(|| {
+                    let error = TransportError::new(
+                        TransportErrorKind::InvalidConfiguration,
+                        "TerminatedProtocol delimiter must be hexadecimal or text",
+                    );
+                    if let Some(location) = &self.location {
+                        error.at(location.clone())
+                    } else {
+                        error
+                    }
+                })?;
+                Ok(Box::new(TerminatedProtocol::new(
+                    delimiter,
+                    self.direction,
+                )?))
+            }
+            "CrcProtocol" => Ok(Box::new(CrcProtocol::new(
+                CrcVariant::Crc16Ccitt,
+                self.direction,
+            ))),
+            "OverrideProtocol" => Ok(Box::new(OverrideProtocol::new(self.direction))),
+            "IgnorePacketProtocol" => {
+                let (Some(target), Some(packet)) = (self.arguments.first(), self.arguments.get(1))
+                else {
+                    let error = TransportError::new(
+                        TransportErrorKind::InvalidConfiguration,
+                        "IgnorePacketProtocol requires target and packet names",
+                    );
+                    return Err(if let Some(location) = &self.location {
+                        error.at(location.clone())
+                    } else {
+                        error
+                    });
+                };
+                Ok(Box::new(IgnorePacketProtocol::new(
+                    target.clone(),
+                    packet.clone(),
+                )))
+            }
+            "TemplateProtocol" | "BurstProtocol" | "PreidentifiedProtocol" => {
+                let error = TransportError::new(
+                    TransportErrorKind::InvalidConfiguration,
+                    format!(
+                        "protocol '{}' is not implemented in this runtime subset",
+                        self.name
+                    ),
+                );
+                Err(if let Some(location) = &self.location {
+                    error.at(location.clone())
+                } else {
+                    error
+                })
+            }
+            _ => unreachable!("protocol name is validated first"),
+        }
+    }
+}
+
+fn parse_protocol_delimiter(delimiter: &str) -> Option<Vec<u8>> {
+    if let Some(hex) = delimiter
+        .strip_prefix("0x")
+        .or_else(|| delimiter.strip_prefix("0X"))
+    {
+        if hex.len() % 2 != 0 {
+            return None;
+        }
+        (0..hex.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).ok())
+            .collect()
+    } else if !delimiter.is_empty() {
+        Some(delimiter.as_bytes().to_vec())
+    } else {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,15 +424,21 @@ pub struct InterfaceConfig {
     pub receive_queue_capacity: usize,
     pub send_queue_capacity: usize,
     pub error_policy: InterfaceErrorPolicy,
+    pub location: Option<SourceLocation>,
 }
 
 impl InterfaceConfig {
     pub fn validate(&self) -> TransportResult<()> {
         if self.name.trim().is_empty() {
-            return Err(TransportError::new(
+            let error = TransportError::new(
                 TransportErrorKind::InvalidConfiguration,
                 "interface name cannot be empty",
-            ));
+            );
+            return Err(if let Some(location) = &self.location {
+                error.at(location.clone())
+            } else {
+                error
+            });
         }
         if self.receive_queue_capacity == 0 || self.send_queue_capacity == 0 {
             return Err(TransportError::new(
@@ -1359,6 +1570,7 @@ mod tests {
             receive_queue_capacity: 4,
             send_queue_capacity: 4,
             error_policy: InterfaceErrorPolicy::Retry,
+            location: None,
         }
     }
 
@@ -1585,5 +1797,70 @@ mod tests {
         assert!(events.is_empty());
         assert_eq!(lifecycle.receive_queue_len(), 0);
         assert!(!lifecycle.is_cancelled());
+    }
+
+    #[test]
+    fn protocol_diagnostics_retain_source_location() {
+        let location = SourceLocation {
+            path: std::path::PathBuf::from("cmd_tlm_server.txt"),
+            line: 31,
+            column: 3,
+        };
+        let config = ProtocolConfig {
+            name: "UnknownProtocol".to_string(),
+            direction: ProtocolDirection::Read,
+            arguments: Vec::new(),
+            location: Some(location.clone()),
+        };
+        let error = match config.to_protocol() {
+            Ok(_) => panic!("unknown protocol should fail"),
+            Err(error) => error,
+        };
+        assert_eq!(error.location, Some(location));
+        let diagnostic = error.diagnostic().expect("source diagnostic");
+        assert_eq!(diagnostic.location.line, 31);
+        assert_eq!(diagnostic.location.column, 3);
+        assert!(diagnostic.message.contains("UnknownProtocol"));
+    }
+
+    #[test]
+    fn interface_diagnostics_retain_source_location() {
+        let location = SourceLocation {
+            path: std::path::PathBuf::from("cmd_tlm_server.txt"),
+            line: 4,
+            column: 1,
+        };
+        let mut config = interface_config();
+        config.name.clear();
+        config.location = Some(location.clone());
+        let error = config.validate().unwrap_err();
+        assert_eq!(error.location, Some(location));
+        assert_eq!(
+            error.diagnostic().expect("source diagnostic").severity,
+            DiagnosticSeverity::Error
+        );
+    }
+
+    #[test]
+    fn protocol_config_builds_supported_demo_protocols() {
+        let length = ProtocolConfig {
+            name: "LengthProtocol".to_string(),
+            direction: ProtocolDirection::ReadWrite,
+            arguments: vec!["32".to_string(), "16".to_string(), "7".to_string()],
+            location: None,
+        }
+        .to_protocol()
+        .unwrap();
+        assert_eq!(length.status().name, "LengthProtocol");
+
+        let ignore = ProtocolConfig {
+            name: "IgnorePacketProtocol".to_string(),
+            direction: ProtocolDirection::Read,
+            arguments: vec!["INST".to_string(), "ADCS".to_string()],
+            location: None,
+        }
+        .to_protocol()
+        .unwrap();
+        assert_eq!(ignore.status().name, "IgnorePacketProtocol");
     }
 }

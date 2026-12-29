@@ -48,6 +48,9 @@ version = "0.1.0"
 [[package]]
 name = "cosmos-transport"
 version = "0.1.0"
+dependencies = [
+ "cosmos-config",
+]
 
 [[package]]
 name = "itoa"
