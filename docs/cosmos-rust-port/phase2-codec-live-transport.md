@@ -30,8 +30,10 @@ The compatibility artifacts for command bytes, decoded telemetry, and limits
 transitions already exist. Command/telemetry operations and transport
 implementations are partially implemented: command golden cases, a demo
 telemetry decode case, polynomial/segmented conversions, Unix named conversions,
-and conversion-boundary diagnostics pass. Custom Ruby execution, limits runtime,
-processor runtime, and transport remain open.
+limits transitions, statistics/watermark processors, limits groups, counters,
+and stale-state diagnostics pass. Custom Ruby execution and transport remain
+open; custom limits responses, processors, and named conversions are diagnosed
+rather than executed in the Rust core.
 
 ## Phase 1 packet-model review
 

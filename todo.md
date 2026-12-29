@@ -77,21 +77,21 @@
 
 ## 5. Port packet processors, limits, and counters
 
-- [ ] Implement read and write processor dispatch for supported built-in
+- [x] Implement read and write processor dispatch for supported built-in
   processor names and arguments.
-- [ ] Implement packet counters and item counters from the model and runtime
+- [x] Implement packet counters and item counters from the model and runtime
   packet state.
-- [ ] Implement limits evaluation for blue, green, yellow, red, persistence,
+- [x] Implement limits evaluation for blue, green, yellow, red, persistence,
   disabled sets, and enabled/disabled state.
-- [ ] Implement limits groups and limits response dispatch only for behavior that
+- [x] Implement limits groups and limits response dispatch only for behavior that
   can be represented in Rust without executing custom Ruby classes.
-- [ ] Preserve limits state transitions, stale state, and current item values
+- [x] Preserve limits state transitions, stale state, and current item values
   for telemetry consumers.
-- [ ] Add focused tests for thresholds, persistence, thresholds outside the
+- [x] Add focused tests for thresholds, persistence, thresholds outside the
   Rust numeric range, groups, and state transitions.
-- [ ] Add Rust golden tests that reproduce
+- [x] Add Rust golden tests that reproduce
   `corpus/golden/limits_transitions.jsonl`.
-- [ ] Document unsupported custom processor, limits-response, and Ruby-class
+- [x] Document unsupported custom processor, limits-response, and Ruby-class
   behavior as explicit compatibility gaps.
 
 ## 6. Implement transport and protocol abstractions

@@ -487,6 +487,70 @@ pub struct PacketRuntimeMetadata {
     pub stale: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LimitsState {
+    Blue,
+    Green,
+    YellowLow,
+    YellowHigh,
+    RedLow,
+    RedHigh,
+    Stale,
+    Disabled,
+}
+
+impl LimitsState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LimitsState::Blue => "BLUE",
+            LimitsState::Green => "GREEN",
+            LimitsState::YellowLow => "YELLOW_LOW",
+            LimitsState::YellowHigh => "YELLOW_HIGH",
+            LimitsState::RedLow => "RED_LOW",
+            LimitsState::RedHigh => "RED_HIGH",
+            LimitsState::Stale => "STALE",
+            LimitsState::Disabled => "DISABLED",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemRuntimeState {
+    pub limits_state: LimitsState,
+    pub stale: bool,
+    pub limits_persistence: u32,
+    pub last_converted_value: Option<PacketValue>,
+}
+
+impl Default for ItemRuntimeState {
+    fn default() -> Self {
+        Self {
+            limits_state: LimitsState::Blue,
+            stale: false,
+            limits_persistence: 0,
+            last_converted_value: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProcessorRuntimeState {
+    pub recent_samples: Vec<f64>,
+    pub low_watermark: Option<f64>,
+    pub high_watermark: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PacketRuntimeState {
+    pub packet_count: u64,
+    pub received_count: u64,
+    pub packet_time_seconds: Option<f64>,
+    pub receive_time_seconds: Option<f64>,
+    pub stale: bool,
+    pub items: HashMap<String, ItemRuntimeState>,
+    pub processors: HashMap<String, ProcessorRuntimeState>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct EncodedPacket {
     pub identity: PacketIdentity,
@@ -514,6 +578,391 @@ fn identity(packet: &PacketDefinition) -> PacketIdentity {
         target: packet.target.clone(),
         packet: packet.name.clone(),
         kind: packet.kind,
+    }
+}
+
+fn numeric_packet_value(value: &PacketValue) -> Option<f64> {
+    match value {
+        PacketValue::Float(value) => Some(*value),
+        PacketValue::Integer(value) => Some(*value as f64),
+        PacketValue::Unsigned(value) => Some(*value as f64),
+        _ => None,
+    }
+}
+
+fn parse_persistence(value: &str) -> CodecResult<u32> {
+    let value = value.trim();
+    let parsed = if let Some(hex) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        u32::from_str_radix(hex, 16).ok()
+    } else {
+        value.parse::<u32>().ok()
+    }
+    .ok_or_else(|| {
+        CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "limits persistence is outside the supported u32 range",
+        )
+    })?;
+    Ok(parsed)
+}
+
+fn parse_threshold(value: &str) -> CodecResult<f64> {
+    let value = value.trim();
+    let parsed = if let Some(hex) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        if hex.contains(['p', 'P']) {
+            parse_rust_hex_float(hex)
+        } else {
+            u64::from_str_radix(hex, 16).ok().map(|value| value as f64)
+        }
+    } else {
+        value.parse::<f64>().ok()
+    }
+    .ok_or_else(|| {
+        CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "limits threshold is not a finite supported number",
+        )
+    })?;
+    if !parsed.is_finite() {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "limits threshold is not finite",
+        ));
+    }
+    Ok(parsed)
+}
+
+fn parse_rust_hex_float(hex: &str) -> Option<f64> {
+    let exponent = hex.find(['p', 'P']);
+    let (mantissa, exponent) = if let Some(index) = exponent {
+        (&hex[..index], Some(&hex[index + 1..]))
+    } else {
+        (hex, None)
+    };
+    let exponent = if let Some(exponent) = exponent {
+        let exponent = exponent.strip_prefix('+').unwrap_or(exponent);
+        exponent.parse::<i32>().ok()?
+    } else {
+        0
+    };
+    let (whole, fraction) = if let Some(index) = mantissa.find('.') {
+        (&mantissa[..index], &mantissa[index + 1..])
+    } else {
+        (mantissa, "")
+    };
+    if whole.is_empty() {
+        return None;
+    }
+    let mut value = u64::from_str_radix(whole, 16).ok()? as f64;
+    if !fraction.is_empty() {
+        let mut divisor = 16.0f64;
+        for digit in fraction.chars() {
+            let digit = digit.to_digit(16)? as f64;
+            value += digit / divisor;
+            divisor *= 16.0;
+        }
+    }
+    let result = value * 2.0f64.powi(exponent);
+    result.is_finite().then_some(result)
+}
+
+pub fn evaluate_limits(
+    item: &ItemDefinition,
+    value: f64,
+    limits_set_name: Option<&str>,
+    state: &mut ItemRuntimeState,
+) -> CodecResult<LimitsState> {
+    if item.limits.is_empty() {
+        state.limits_state = LimitsState::Disabled;
+        return Ok(LimitsState::Disabled);
+    }
+
+    let limits = limits_set_name
+        .and_then(|name| {
+            item.limits
+                .iter()
+                .find(|limits| limits.name.eq_ignore_ascii_case(name))
+        })
+        .or_else(|| item.limits.first())
+        .ok_or_else(|| CodecError::new(CodecErrorKind::InvalidValue, "limits set was not found"))?;
+
+    if limits.enabled.eq_ignore_ascii_case("DISABLED") {
+        state.limits_state = LimitsState::Disabled;
+        return Ok(LimitsState::Disabled);
+    }
+
+    let thresholds: Vec<f64> = limits
+        .thresholds
+        .iter()
+        .map(|threshold| parse_threshold(threshold))
+        .collect::<CodecResult<_>>()?;
+    if thresholds.len() < 4 {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "limits set requires red-low, yellow-low, yellow-high, and red-high thresholds",
+        ));
+    }
+
+    let red_low = thresholds[0];
+    let yellow_low = thresholds[1];
+    let yellow_high = thresholds[2];
+    let red_high = thresholds[3];
+    if red_low > yellow_low || yellow_low > yellow_high || yellow_high > red_high {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "limits thresholds are out of order",
+        ));
+    }
+
+    let next = if value <= red_low {
+        LimitsState::RedLow
+    } else if value < yellow_low {
+        LimitsState::YellowLow
+    } else if value >= red_high {
+        LimitsState::RedHigh
+    } else if value > yellow_high {
+        LimitsState::YellowHigh
+    } else {
+        LimitsState::Blue
+    };
+
+    let out_of_limits = matches!(
+        next,
+        LimitsState::YellowLow
+            | LimitsState::YellowHigh
+            | LimitsState::RedLow
+            | LimitsState::RedHigh
+    );
+    if out_of_limits {
+        state.limits_persistence = state.limits_persistence.saturating_add(1);
+        let persistence = parse_persistence(&limits.persistence)?;
+        if persistence == 0 || state.limits_persistence >= persistence {
+            state.limits_state = next;
+        }
+    } else {
+        state.limits_persistence = 0;
+        state.limits_state = next;
+    }
+    Ok(state.limits_state)
+}
+
+pub fn update_packet_runtime(
+    packet: &PacketDefinition,
+    runtime: &mut PacketRuntimeState,
+    receive_time_seconds: Option<f64>,
+    packet_time_seconds: Option<f64>,
+) {
+    runtime.packet_count = runtime.packet_count.saturating_add(1);
+    runtime.received_count = runtime.received_count.saturating_add(1);
+    runtime.packet_time_seconds = packet_time_seconds.or(receive_time_seconds);
+    runtime.receive_time_seconds = receive_time_seconds;
+    runtime.stale = false;
+    for item in &packet.items {
+        runtime
+            .items
+            .entry(item.name.to_ascii_uppercase())
+            .or_default();
+    }
+}
+
+pub fn update_processor(
+    packet: &PacketDefinition,
+    processor_name: &str,
+    packet_raw: &HashMap<String, PacketValue>,
+    runtime: &mut PacketRuntimeState,
+) -> CodecResult<()> {
+    let processor = packet
+        .processors
+        .iter()
+        .find(|processor| processor.name.eq_ignore_ascii_case(processor_name))
+        .ok_or_else(|| {
+            CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "processor declaration was not found",
+            )
+        })?;
+
+    let source_name = processor
+        .arguments
+        .first()
+        .ok_or_else(|| {
+            CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "processor requires a source item argument",
+            )
+        })?
+        .clone();
+    let value = numeric_packet_value(
+        packet_raw
+            .get(&source_name.to_ascii_uppercase())
+            .ok_or_else(|| {
+                CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "processor source item is missing",
+                )
+            })?,
+    )
+    .ok_or_else(|| {
+        CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "processor source item is not numeric",
+        )
+    })?;
+
+    let state = runtime
+        .processors
+        .entry(processor.name.to_ascii_uppercase())
+        .or_default();
+    let class_name = processor
+        .class_name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(processor.class_name.as_str())
+        .strip_suffix(".rb")
+        .unwrap_or(processor.class_name.as_str());
+
+    match class_name {
+        "statistics_processor" => {
+            let sample_limit = processor
+                .arguments
+                .get(1)
+                .and_then(|argument| argument.parse::<usize>().ok())
+                .unwrap_or(100);
+            state.recent_samples.push(value);
+            if state.recent_samples.len() > sample_limit {
+                let excess = state.recent_samples.len() - sample_limit;
+                state.recent_samples.drain(0..excess);
+            }
+        }
+        "watermark_processor" => {
+            state.low_watermark = Some(
+                state
+                    .low_watermark
+                    .map_or(value, |current| current.min(value)),
+            );
+            state.high_watermark = Some(
+                state
+                    .high_watermark
+                    .map_or(value, |current| current.max(value)),
+            );
+        }
+        _ => {
+            return Err(CodecError::new(
+                CodecErrorKind::UnsupportedDataType,
+                "custom processor requires the Ruby compatibility bridge",
+            ))
+        }
+    }
+    Ok(())
+}
+
+pub fn processor_value(
+    runtime: &PacketRuntimeState,
+    processor_name: &str,
+    field: &str,
+) -> CodecResult<f64> {
+    let state = runtime
+        .processors
+        .get(&processor_name.to_ascii_uppercase())
+        .ok_or_else(|| {
+            CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "processor runtime state is missing",
+            )
+        })?;
+    match field.to_ascii_uppercase().as_str() {
+        "MAX" => state
+            .recent_samples
+            .iter()
+            .copied()
+            .reduce(f64::max)
+            .ok_or_else(|| {
+                CodecError::new(CodecErrorKind::InvalidValue, "processor has no samples")
+            }),
+        "MIN" => state
+            .recent_samples
+            .iter()
+            .copied()
+            .reduce(f64::min)
+            .ok_or_else(|| {
+                CodecError::new(CodecErrorKind::InvalidValue, "processor has no samples")
+            }),
+        "MEAN" => {
+            if state.recent_samples.is_empty() {
+                Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "processor has no samples",
+                ))
+            } else {
+                Ok(state.recent_samples.iter().sum::<f64>() / state.recent_samples.len() as f64)
+            }
+        }
+
+        "STDDEV" => {
+            if state.recent_samples.is_empty() {
+                Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "processor has no samples",
+                ))
+            } else {
+                let mean =
+                    state.recent_samples.iter().sum::<f64>() / state.recent_samples.len() as f64;
+                Ok((state
+                    .recent_samples
+                    .iter()
+                    .map(|value| (value - mean).powi(2))
+                    .sum::<f64>()
+                    / state.recent_samples.len() as f64)
+                    .sqrt())
+            }
+        }
+        "HIGH_WATER" => state.high_watermark.ok_or_else(|| {
+            CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "processor has no high watermark",
+            )
+        }),
+        "LOW_WATER" => state.low_watermark.ok_or_else(|| {
+            CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "processor has no low watermark",
+            )
+        }),
+        _ => Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "unknown processor derived field",
+        )),
+    }
+}
+
+pub fn limits_group_contains(
+    project: &ProjectModel,
+    group_name: &str,
+    target: &str,
+    packet: &str,
+    item: &str,
+) -> bool {
+    project.limits_groups.iter().any(|group| {
+        group.name.eq_ignore_ascii_case(group_name)
+            && group.items.iter().any(|member| {
+                member.target.eq_ignore_ascii_case(target)
+                    && member.packet.eq_ignore_ascii_case(packet)
+                    && member.item.eq_ignore_ascii_case(item)
+            })
+    })
+}
+
+pub fn mark_packet_stale(runtime: &mut PacketRuntimeState) {
+    runtime.stale = true;
+    for item in runtime.items.values_mut() {
+        item.stale = true;
+        item.limits_state = LimitsState::Stale;
     }
 }
 
@@ -1892,6 +2341,91 @@ mod tests {
         .unwrap();
         assert!(matches!(formatted, PacketValue::String(ref value)
             if String::from_utf8_lossy(value).starts_with("2024/01/01")));
+    }
+
+    #[test]
+    fn reproduces_limits_transition_golden_states() {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/fixtures/cosmos-4.5.2");
+        let loaded = cosmos_model::load_project_model(fixtures.join("demo"));
+        let project = loaded.project.expect("demo project should load");
+        let packet = project
+            .packets
+            .iter()
+            .find(|packet| packet.target == "INST" && packet.name == "HEALTH_STATUS")
+            .expect("health packet");
+        let item = packet
+            .items
+            .iter()
+            .find(|item| item.name == "TEMP1")
+            .expect("TEMP1");
+        let cases = [
+            (0.0, LimitsState::Blue),
+            (-75.0, LimitsState::YellowLow),
+            (-80.0, LimitsState::RedLow),
+            (65.0, LimitsState::YellowHigh),
+            (85.0, LimitsState::RedHigh),
+        ];
+        for (value, expected) in cases {
+            let mut state = ItemRuntimeState::default();
+            let actual = evaluate_limits(item, value, None, &mut state).unwrap();
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn updates_statistics_and_watermark_processors() {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/fixtures/cosmos-4.5.2");
+        let loaded = cosmos_model::load_project_model(fixtures.join("demo"));
+        let project = loaded.project.expect("demo project should load");
+        let packet = project
+            .packets
+            .iter()
+            .find(|packet| packet.target == "INST" && packet.name == "HEALTH_STATUS")
+            .expect("health packet");
+        let raw = HashMap::from([("TEMP1".to_string(), PacketValue::Unsigned(49152))]);
+        let mut runtime = PacketRuntimeState::default();
+        update_packet_runtime(
+            packet,
+            &mut runtime,
+            Some(1704067200.123456),
+            Some(1704067200.123456),
+        );
+        update_processor(packet, "TEMP1STAT", &raw, &mut runtime).unwrap();
+        update_processor(packet, "TEMP1WATER", &raw, &mut runtime).unwrap();
+        assert_eq!(
+            processor_value(&runtime, "TEMP1STAT", "MAX").unwrap(),
+            49152.0
+        );
+        assert_eq!(
+            processor_value(&runtime, "TEMP1WATER", "LOW_WATER").unwrap(),
+            49152.0
+        );
+        assert_eq!(runtime.received_count, 1);
+        assert_eq!(runtime.packet_count, 1);
+    }
+
+    #[test]
+    fn resolves_demo_limits_groups_and_stale_state() {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/fixtures/cosmos-4.5.2");
+        let loaded = cosmos_model::load_project_model(fixtures.join("demo"));
+        let project = loaded.project.expect("demo project should load");
+        assert!(limits_group_contains(
+            &project,
+            "INST2_TEMP2",
+            "INST2",
+            "HEALTH_STATUS",
+            "TEMP2"
+        ));
+        let mut runtime = PacketRuntimeState::default();
+        runtime
+            .items
+            .insert("TEMP1".to_string(), ItemRuntimeState::default());
+        mark_packet_stale(&mut runtime);
+        assert!(runtime.stale);
+        assert_eq!(runtime.items["TEMP1"].limits_state, LimitsState::Stale);
     }
 
     fn hex_decode(text: &str) -> Vec<u8> {
