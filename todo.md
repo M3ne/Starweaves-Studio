@@ -13,7 +13,7 @@
   code will consume.
 - [x] Inventory COSMOS fixed, length, terminated, CRC, override, ignore,
   TCP/IP, UDP, serial, and stream behavior required by the Phase 0 corpus.
-- [ ] Inventory conversion, processor, limits, counter, and packet-time behavior
+- [x] Inventory conversion, processor, limits, counter, and packet-time behavior
   used by the demo and install fixtures.
 - [ ] Record which Ruby runtime behaviors can be reproduced directly in Rust,
   which require a compatibility bridge, and which are intentionally unsupported.

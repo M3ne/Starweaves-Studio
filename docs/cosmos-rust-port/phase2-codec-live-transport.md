@@ -203,6 +203,135 @@ must keep runtime state separate:
 are inventory inputs for lifecycle behavior, not silently ignored configuration
 fields.
 
+## Conversion, processor, limits, counter, and packet-time inventory
+
+The demo fixture exercises the Phase 2 runtime model across all of these
+areas. The install fixture has a small SYSTEM META telemetry packet and does
+not add a comparable packet-runtime corpus. The relevant demo declarations
+are:
+
+- polynomial read conversions on telemetry items;
+- polynomial write conversions on command parameters;
+- named read conversions for Unix time and DART formatted-time derived items;
+- processor conversions that expose derived statistics and watermark values;
+- limits with persistence, enabled state, green/blue values, and yellow/red
+  thresholds;
+- custom limits-response declarations;
+- packet and item processors;
+- limits groups; and
+- generated packet/receive time and received-count items.
+
+### Conversion behavior
+
+The fixture contains linear polynomial conversions, for example
+`POLY_READ_CONVERSION -100.0 0.00305` and
+`POLY_WRITE_CONVERSION 32768.885246 327.86885`. DART bytes also use a small
+linear coefficient to convert bytes to gigabytes. Phase 2 should evaluate the
+stored coefficient list and apply read/write conversion directions separately.
+
+The demo contains named read conversions for:
+
+- `unix_time_seconds_conversion.rb`;
+- `unix_time_formatted_conversion.rb`;
+- `processor_conversion.rb`; and
+- a statistics/watermark processor result as derived item input.
+
+DART also uses named formatted-time conversions combining seconds and
+microseconds derived values. Generic Ruby conversion blocks exist in table
+manager fixtures, but Phase 2 must treat arbitrary generic Ruby bodies as
+non-core behavior unless a future compatibility bridge executes them safely.
+
+The initial Rust conversion implementation should support deterministic
+polynomial and known named conversion operations. It must reject or isolate:
+
+- arbitrary Ruby conversion bodies;
+- custom Ruby constructor state that cannot be reconstructed from model
+  arguments;
+- non-finite conversion output;
+- coefficient/segment validation failures; and
+- derived conversion dependencies that are cyclic or unresolved.
+
+### Processor and derived-item behavior
+
+The demo declares:
+
+- `TEMP1STAT statistics_processor.rb TEMP1 100`; and
+- `TEMP1WATER watermark_processor.rb TEMP1`.
+
+`TEMP1STAT` feeds maximum, minimum, mean, and standard deviation derived items.
+`TEMP1WATER` feeds high and low watermarks. Runtime state must keep recent
+`TEMP1` samples and high/low values, update them when telemetry is processed,
+and expose values to derived-item conversions.
+
+The processor model supplies `name`, `class_name`, and arguments, while runtime
+state belongs outside `PacketDefinition`. The core implementation should cover
+the statistics and watermark classes visible in the demo or document a precise
+unsupported boundary. Custom processors remain explicit compatibility work.
+
+### Limits behavior
+
+The demo limits sets include:
+
+- `DEFAULT` and `TVAC` sets;
+- persistence values;
+- enabled state;
+- green/blue thresholds;
+- yellow/red low thresholds;
+- yellow/red high thresholds; and
+- custom `LIMITS_RESPONSE`.
+
+For a converted `TEMP1` value, the golden cases establish the visible states:
+blue below the first threshold span behavior, yellow low, red low, yellow high,
+and red high. The codec must evaluate limits against converted values and
+retain per-item enabled state and active set/persistence state separately.
+Persistence counts consecutive out-of-limit samples according to the active
+limits set.
+
+The limits model also includes `EXAMPLE`-target limits and an override that
+replaces TEMP1-related limits for an existing item. Phase 2 must apply effective
+Phase 1 model values after overrides rather than reconstructing limits directly
+from packet source text.
+
+Custom `example_limits_response.rb` declarations should be represented and
+diagnosed as unsupported core behavior unless a deterministic implementation
+is added. Limits-group references in `limits_groups.txt` are runtime lookup
+inputs:
+
+- `INST2_TEMP2` contains `INST2 HEALTH_STATUS TEMP2`; and
+- `INST2_GROUND` contains `INST2 HEALTH_STATUS GROUND1STATUS` and
+  `INST2 HEALTH_STATUS GROUND2STATUS`.
+
+### Counters and packet time
+
+Phase 1 generates the following reserved telemetry items for project packets:
+
+- `PACKET_TIMESECONDS`;
+- `PACKET_TIMEFORMATTED`;
+- `RECEIVED_TIMESECONDS`;
+- `RECEIVED_TIMEFORMATTED`; and
+- `RECEIVED_COUNT`.
+
+Targets can explicitly ignore received count/time items. Phase 2 runtime state
+must therefore retain:
+
+- packet time;
+- receive time;
+- received packet count;
+- packet local time/count state;
+- stale state; and
+- item and processor counters as separate runtime fields.
+
+The decoded demo case uses packet receive time
+`2024/01/01 00:00:00.123` and received count zero. Packet time/count values are
+not layout fields in `PacketDefinition`; they are updated only after packet
+identification and receive processing.
+
+The Phase 2 runtime API should expose raw values and converted values
+separately. Formatted and derived packet-time items use conversions, while
+received count uses its own generated conversion. No conversion or processor
+result should mutate `ItemDefinition`, `PacketDefinition`, or the project
+model.
+
 ## Inputs from completed phases
 
 Phase 0 provides the pinned COSMOS 4.5.2 repository revision, demo and install
