@@ -27,6 +27,71 @@ The compatibility artifacts for command bytes, decoded telemetry, and limits
 transitions already exist, but no Rust codec or transport implementation has
 been added to consume them.
 
+## Phase 1 packet-model review
+
+The Phase 2 implementation should consume the public model as data and should
+not reparse packet configuration files at runtime. The primary project entry
+point is `load_project_model(root)`, which returns a `ProjectModelLoad` with an
+optional `ProjectModel` and source-located diagnostics.
+
+The main model fields are:
+
+| Type | Phase 2-relevant fields | Review result |
+| --- | --- | --- |
+| `ProjectModel` | `targets`, `packets`, `limits_groups` | Provides the effective packet set and limits-group membership. Codec use should select packets by target/name and must not mutate the model. |
+| `TargetModel` | `packets` | Supplies the target-scoped packet definitions. |
+| `PacketDefinition` | `target`, `name`, `kind`, `byte_order`, `items`, `length_bits`, `allow_short`, `disabled`, `processors`, `location` | Defines the packet identity and fixed layout. `location` and `source_statements` identify source declarations; runtime packet state belongs outside this immutable definition. |
+| `ItemDefinition` | `name`, `bit_offset`, `bit_size`, `data_type`, `byte_order`, `kind`, `array_size_bits`, `array_length`, `constraints`, `states`, `limits`, `conversions`, `units`, `required`, `overflow`, `overlap`, `location`, `origin` | Supplies the raw layout and model semantics needed for encode/decode. Array fields distinguish signed source size from element count. |
+| `ValueConstraints` | `minimum`, `maximum`, `default_value`, `default_value_quoted` | Supports command validation and default resolution. The companion location fields should be used for source-located failures. |
+| `StateDefinition` | `name`, `value`, `color`, `hazardous`, `location` | Supports command state resolution and state metadata. |
+| `LimitSetDefinition` | `name`, `persistence`, `enabled`, `thresholds`, `location` | Supplies limits behavior. `thresholds` is normalized numeric text; runtime state remains separate. |
+| `LimitsResponseDefinition` | `class_name`, `arguments`, `location` | Represents a custom limits response declaration. Rust core execution is not inferred from this field. |
+| `ProcessorDefinition` | `name`, `class_name`, `arguments`, `location` | Represents packet processors. The codec may implement supported built-ins but must not instantiate arbitrary Ruby classes. |
+| `ConversionDefinition` | polynomial coefficients, named class/arguments, segmented arguments, locations | Supplies deterministic conversion declarations and the boundary for unsupported custom execution. |
+| `Units`, `NumericConstraint` | name/abbreviation and resolved integer/float constants | Supports metadata and supported symbol resolution. |
+| `PacketOverride` | target, packet, item, statement, generic block | Records effective override declarations. Applied model fields should be consumed; source data can remain available for diagnostics. |
+| `LimitsGroup`/`LimitsGroupItem` | normalized names and item target/packet/item references | Supports limits-group lookup, with locations preserved for diagnostics. |
+
+Layout-related fields have the following codec rules:
+
+- `PacketDefinition.byte_order` is the packet default.
+- `ItemDefinition.byte_order` overrides the packet default for that item.
+- `ItemDefinition.bit_size` is the fixed/raw item width; `array_size_bits` and
+  `array_length` describe array layouts when present.
+- `ItemDefinition.data_type` determines raw integer, float, string, block,
+  derived, and array handling.
+- `ItemKind` distinguishes items and parameters from array forms.
+- `PacketDefinition.length_bits` is already the effective packet length after
+  Phase 1 layout processing.
+- `origin` identifies source and generated model entries, but codec operation
+  must use layout and metadata fields rather than origin alone.
+
+The public project and packet parsers are also useful boundaries:
+
+- `parse_packet_file` and `parse_packet_file_resolved` return standalone packet,
+  override, and diagnostic data for focused codec fixtures.
+- `resolve_numeric_constraint` resolves supported `MIN`, `MAX`, integer, and
+  float values; unsupported widths and types return a string error rather than
+  a silently coerced value.
+- `ProjectModelLoad.diagnostics` and every phase-supported model object preserve
+  `SourceLocation`; codec errors should attach these locations where the
+  operation originates in a packet/item declaration.
+
+This review establishes the following implementation constraints:
+
+1. The codec API will receive immutable `PacketDefinition` data and explicit
+   runtime parameter/value/state inputs.
+2. The codec will not depend on `cosmos-config` parsing internals or on a
+   filesystem read for each packet operation.
+3. Raw layout fields and effective model fields must remain separate from
+   post-conversion values.
+4. Unsupported XTCE dynamic layouts, custom Ruby conversion/processor behavior,
+   and runtime-only model fields must produce explicit diagnostics or remain
+   outside the supported Phase 2 API.
+5. Runtime packet counters, received time/count, limits state, stale state,
+   protocol residue, and interface state are not `PacketDefinition` fields and
+   require separate Phase 2 runtime types.
+
 ## Inputs from completed phases
 
 Phase 0 provides the pinned COSMOS 4.5.2 repository revision, demo and install
