@@ -600,6 +600,35 @@ server, and filesystem concerns. `cosmos-transport` owns interface/protocol
 runtime state and transport I/O; `cosmos-model` remains the immutable packet
 definition input.
 
+## Dependency boundary
+
+The implementation boundary is currently dependency-free:
+
+- `cosmos-codec` has no external dependencies and no implementation dependency
+  on server, transport, desktop, or filesystem crates.
+- `cosmos-transport` has no external dependencies and no implementation dependency
+  on server or desktop crates.
+- The workspace lockfile contains no Tokio, serial, CRC, async-trait, byte-buffer,
+  or similar crate locked as a Phase 2 dependency.
+
+Phase 2 dependency changes will be made only with a concrete implementation:
+
+1. `cosmos-codec` will depend on `cosmos-model` and `cosmos-config` where public
+   packet types and source diagnostics are used directly.
+2. `cosmos-transport` will choose an async runtime and async trait abstractions
+   when interface tasks are implemented; this must not leak into codec types.
+3. Serial-port support will add a platform dependency only when a serial
+   backend and tests are added.
+4. CRC, byte-buffer, or serialization dependencies will be added only for
+   features that cannot be implemented cleanly and tested with the standard
+   library.
+5. Server, replay, API, procedure, and desktop dependencies remain excluded
+   from codec and transport crate manifests.
+
+This closes the implementation-boundary package. Phase 2 implementation can now
+begin with codec primitive work; transport dependencies and work remain bounded
+to later transport work packages.
+
 ## Inputs from completed phases
 
 Phase 0 provides the pinned COSMOS 4.5.2 repository revision, demo and install
