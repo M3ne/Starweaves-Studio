@@ -1408,9 +1408,8 @@ fn parse_item_metadata(
                     .get(2)
                     .filter(|value| value.as_str() != "HAZARDOUS")
                     .cloned();
-                let description = hazardous
-                    .then(|| statement.arguments.last().cloned())
-                    .flatten();
+                let description =
+                    hazardous.then(|| statement.arguments.get(3).cloned().unwrap_or_default());
                 item.states.push(StateDefinition {
                     name: statement.arguments[0].clone(),
                     value: statement.arguments[1].clone(),

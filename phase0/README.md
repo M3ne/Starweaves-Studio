@@ -29,6 +29,9 @@ test compares the fields recorded in those snapshots.
 The snapshots include effective conversion metadata and the separate
 `phase0/conversions.txt` cases for segmented, generic, custom named and
 replacement behavior, including read/write conversions and quoted arguments.
+Packet snapshots also compare packet flags and metadata plus item endianness,
+array dimensions, overflow, overlap, state hazard/color metadata and item
+metadata.
 Generic source is compared after Ruby parser normalization; Rust retains the
 unmodified source. Named conversion arguments use Ruby's `to_config` output.
 The `phase0/conversion-overrides.rb` reference compares generic and custom named

@@ -151,6 +151,13 @@ packets = []
         "description" => packet.description,
         "byte_order" => packet.default_endianness.to_s,
         "length_bits" => packet.defined_length_bits,
+        "allow_short" => packet.short_buffer_allowed,
+        "hazardous" => packet.hazardous,
+        "hazardous_description" => packet.hazardous_description,
+        "disabled" => packet.disabled,
+        "disable_messages" => packet.messages_disabled,
+        "hidden" => packet.hidden,
+        "metadata" => packet.meta,
         "processors" => snapshot_processors(packet),
         "items" => packet.sorted_items.map do |item|
           {
@@ -159,19 +166,26 @@ packets = []
             "bit_offset" => item.bit_offset,
             "bit_size" => item.bit_size,
             "data_type" => item.data_type.to_s,
+            "endianness" => item.endianness.to_s,
             "array_size" => item.array_size,
+            "array_length" => item.array_size && item.array_size > 0 ? item.array_size / item.bit_size : nil,
             "id_value" => item.id_value,
             "required" => item.required,
+            "overflow" => item.overflow.to_s,
+            "overlap" => item.overlap,
             "default" => snapshot_default(item.default),
             "minimum" => item.range && item.range.first,
             "maximum" => item.range && item.range.last,
             "states" => item.states,
+            "hazardous_states" => item.hazardous,
+            "state_colors" => item.state_colors,
             "units" => item.units,
             "units_full" => item.units_full,
             "format_string" => item.format_string,
             "conversions" => snapshot_conversions(item),
             "limits" => snapshot_limits(item),
-            "limits_response" => snapshot_limits_response(item)
+            "limits_response" => snapshot_limits_response(item),
+            "metadata" => item.meta
           }
         end
       }

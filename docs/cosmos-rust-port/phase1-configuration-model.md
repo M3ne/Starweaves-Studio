@@ -173,9 +173,11 @@ python -m unittest discover -s scripts -p "test_*.py"
 ```
 
 The packet snapshot test compares both fixtures against Ruby-generated packet
-membership, descriptions, byte order, lengths, item layout, states, units,
-formats, identifier values, required flags, defaults and numeric and symbolic
-bounds, plus effective read/write conversions. Conversion comparisons cover
+membership, descriptions, byte order, flags, lengths, metadata, item layout,
+effective item byte order, array dimensions, states, hazard and color details,
+units, formats, identifiers, required, overflow and overlap flags, defaults and
+numeric and symbolic bounds, plus effective read/write conversions.
+Conversion comparisons cover
 polynomial coefficients and named conversion classes and arguments in both
 fixtures. Separate Ruby-backed cases cover segmented polynomials, generic
 conversion bodies and metadata, and replacement ordering. The comparison

@@ -73,7 +73,7 @@ execution, packet encoding or telemetry decoding as Phase 1 requirements.
   what cannot be inferred without executing custom Ruby classes.
 - [x] Compare custom named conversion declarations and arguments with Ruby,
   including read/write conversions and overrides.
-- [ ] Audit remaining model fields in the demo and install fixtures against
+- [x] Audit remaining model fields in the demo and install fixtures against
   Ruby and extend snapshots for fields not yet compared.
 - [ ] Compare additional generated objects and override interactions beyond
   the covered `SYSTEM META` and implicit-target cases.

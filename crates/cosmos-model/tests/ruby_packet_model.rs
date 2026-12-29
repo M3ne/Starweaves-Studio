@@ -201,6 +201,41 @@ fn conversion_snapshot(item: &ItemDefinition) -> Value {
     json!({"read": read, "write": write})
 }
 
+fn state_hazards(item: &ItemDefinition) -> Value {
+    let hazards = item
+        .states
+        .iter()
+        .filter(|state| state.hazardous)
+        .map(|state| (state.name.clone(), json!(state.description)))
+        .collect::<BTreeMap<_, _>>();
+    if hazards.is_empty() {
+        Value::Null
+    } else {
+        json!(hazards)
+    }
+}
+
+fn state_colors(item: &ItemDefinition) -> Value {
+    if item.states.is_empty() {
+        return Value::Null;
+    }
+    let colors = item
+        .states
+        .iter()
+        .filter_map(|state| {
+            state
+                .color
+                .as_ref()
+                .map(|color| (state.name.clone(), color))
+        })
+        .collect::<BTreeMap<_, _>>();
+    json!(colors)
+}
+
+fn metadata(values: &std::collections::HashMap<String, Vec<String>>) -> Value {
+    json!(values.iter().collect::<BTreeMap<_, _>>())
+}
+
 fn default_value(item: &ItemDefinition) -> Value {
     let Some(value) = item.constraints.default_value.as_deref() else {
         return if matches!(item.kind, ItemKind::ArrayParameter) {
@@ -318,6 +353,13 @@ fn packet_models_match_ruby_snapshot_fields() {
                 "description",
                 "length_bits",
                 "byte_order",
+                "allow_short",
+                "hazardous",
+                "hazardous_description",
+                "disabled",
+                "disable_messages",
+                "hidden",
+                "metadata",
                 "items",
                 "processors",
             ] {
@@ -351,6 +393,13 @@ fn packet_models_match_ruby_snapshot_fields() {
                         ByteOrder::LittleEndian => "LITTLE_ENDIAN",
                     }),
                 ),
+                ("allow_short", json!(actual.allow_short)),
+                ("hazardous", json!(actual.hazardous_description.is_some())),
+                ("hazardous_description", json!(actual.hazardous_description)),
+                ("disabled", json!(actual.disabled)),
+                ("disable_messages", json!(actual.disable_messages)),
+                ("hidden", json!(actual.hidden)),
+                ("metadata", metadata(&actual.metadata)),
             ] {
                 if packet[field] != value {
                     differences.push(format!(
@@ -367,19 +416,26 @@ fn packet_models_match_ruby_snapshot_fields() {
                     "bit_offset",
                     "bit_size",
                     "data_type",
+                    "endianness",
                     "array_size",
+                    "array_length",
                     "id_value",
                     "required",
+                    "overflow",
+                    "overlap",
                     "default",
                     "minimum",
                     "maximum",
                     "states",
+                    "hazardous_states",
+                    "state_colors",
                     "units",
                     "units_full",
                     "format_string",
                     "conversions",
                     "limits",
                     "limits_response",
+                    "metadata",
                 ] {
                     assert!(
                         item.get(field).is_some(),
@@ -439,11 +495,27 @@ fn packet_models_match_ruby_snapshot_fields() {
                     ("bit_offset", json!(item.bit_offset)),
                     ("bit_size", json!(item.bit_size)),
                     ("data_type", json!(data_type)),
+                    (
+                        "endianness",
+                        json!(match item.byte_order.unwrap_or(actual.byte_order) {
+                            ByteOrder::BigEndian => "BIG_ENDIAN",
+                            ByteOrder::LittleEndian => "LITTLE_ENDIAN",
+                        }),
+                    ),
                     ("array_size", json!(item.array_size_bits)),
+                    ("array_length", json!(item.array_length)),
                     ("required", json!(item.required)),
+                    (
+                        "overflow",
+                        json!(item.overflow.as_deref().unwrap_or("ERROR")),
+                    ),
+                    ("overlap", json!(item.overlap)),
                     ("units", json!(item.units.as_ref().map(|u| &u.abbreviation))),
                     ("units_full", json!(item.units.as_ref().map(|u| &u.name))),
                     ("format_string", json!(item.format_string)),
+                    ("hazardous_states", state_hazards(item)),
+                    ("state_colors", state_colors(item)),
+                    ("metadata", metadata(&item.metadata)),
                 ] {
                     if reference[field] != value {
                         differences.push(format!(
