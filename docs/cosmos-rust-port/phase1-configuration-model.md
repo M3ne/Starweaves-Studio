@@ -143,6 +143,9 @@ and loops. End-to-end project tests cover missing files and diagnostics inside
 included tools. Tests also cover Unicode indentation, malformed constraint
 modifiers, invalid render forms and partial names (including nested partials),
 appended-item offset overflow and errors following template substitutions.
+Nested packet and tool partial tests verify malformed declarations,
+unsupported expressions and missing files retain the innermost partial path,
+line and column, including diagnostics repeated by expanded loop bodies.
 They do not
 exhaustively verify every malformed input or compare all diagnostics with Ruby.
 Unreadable target discovery reports the `AUTO_DECLARE_TARGETS` statement;

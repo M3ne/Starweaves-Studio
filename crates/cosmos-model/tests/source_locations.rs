@@ -836,6 +836,148 @@ fn nested_partial_name_errors_point_inside_the_partial() {
 }
 
 #[test]
+fn nested_partial_loop_diagnostics_keep_original_locations() {
+    let nonce = SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "starweaves-nested-partial-loop-{}-{nonce}",
+        std::process::id()
+    ));
+    fs::create_dir(&root).expect("create isolated directory");
+    let main = root.join("main.txt");
+    let outer = root.join("_outer.txt");
+    let inner = root.join("_inner.txt");
+    fs::write(
+        &outer,
+        "  <% (1..2).each do |i| %>\n  <%= render \"_inner.txt\", locals: {id: 1} %>\n  <% end %>\n",
+    )
+    .unwrap();
+    fs::write(
+        &inner,
+        " \u{2003}APPEND_ITEM VALUE<%= id %> invalid UINT\n  <%= unsupported %>\n",
+    )
+    .unwrap();
+    let result = parse_packet_file_resolved(
+        &main,
+        "TELEMETRY INST STATUS BIG_ENDIAN\n  <%= render \"_outer.txt\" %>\n",
+        "INST",
+    );
+    fs::remove_dir_all(&root).expect("remove isolated project");
+
+    let malformed: Vec<_> = result
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic
+                .message
+                .contains("not a valid non-negative integer")
+        })
+        .collect();
+    assert_eq!(malformed.len(), 2, "{:?}", result.diagnostics);
+    for diagnostic in malformed {
+        assert_eq!(diagnostic.location.path, inner);
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (1, 3)
+        );
+    }
+
+    let unsupported: Vec<_> = result
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.message.contains("unsupported ERB expression"))
+        .collect();
+    assert_eq!(unsupported.len(), 2, "{:?}", result.diagnostics);
+    for diagnostic in unsupported {
+        assert_eq!(diagnostic.location.path, inner);
+        assert_eq!(
+            (diagnostic.location.line, diagnostic.location.column),
+            (2, 3)
+        );
+    }
+
+    fs::create_dir(&root).expect("recreate isolated directory");
+    fs::write(&outer, "  <%= render \"_missing.txt\" %>\n").unwrap();
+    let missing = parse_packet_file_resolved(
+        &main,
+        "TELEMETRY INST STATUS BIG_ENDIAN\n  <%= render \"_outer.txt\" %>\n",
+        "INST",
+    );
+    fs::remove_dir_all(&root).expect("remove recreated project");
+    let diagnostic = missing
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.contains("cannot render"))
+        .expect("nested missing partial diagnostic");
+    assert_eq!(diagnostic.location.path, outer);
+    assert_eq!(
+        (diagnostic.location.line, diagnostic.location.column),
+        (1, 3)
+    );
+}
+
+#[test]
+fn nested_tool_partial_diagnostics_keep_partial_locations() {
+    let nonce = SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "starweaves-nested-tool-partial-{}-{nonce}",
+        std::process::id()
+    ));
+    let system = root.join("system").join("system.txt");
+    let tool = root.join("tools").join("example").join("example.txt");
+    let outer = tool.with_file_name("_outer.txt");
+    let inner = tool.with_file_name("_inner.txt");
+    fs::create_dir_all(system.parent().unwrap()).unwrap();
+    fs::create_dir_all(tool.parent().unwrap()).unwrap();
+    fs::write(&system, "").unwrap();
+    fs::write(&tool, "<%= render \"_outer.txt\" %>\n").unwrap();
+    fs::write(&outer, "TITLE valid\n  <%= render \"_inner.txt\" %>\n").unwrap();
+    fs::write(&inner, " \u{2003}UNKNOWN value\n  <%= unsupported %>\n").unwrap();
+
+    let loaded = load_project_model(&root);
+    let unknown = loaded
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.contains("unknown tool keyword"))
+        .expect("unknown keyword diagnostic");
+    assert_eq!(unknown.location.path, inner);
+    assert_eq!((unknown.location.line, unknown.location.column), (1, 3));
+    let unsupported = loaded
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.contains("unsupported ERB expression"))
+        .expect("unsupported ERB diagnostic");
+    assert_eq!(unsupported.location.path, inner);
+    assert_eq!(
+        (unsupported.location.line, unsupported.location.column),
+        (2, 3)
+    );
+
+    fs::write(&outer, "  <%= render \"_missing.txt\" %>\n").unwrap();
+    let missing = load_project_model(&root);
+    fs::remove_dir_all(&root).expect("remove isolated project");
+    let diagnostic = missing
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic
+                .message
+                .contains("cannot read configuration file")
+        })
+        .expect("nested missing tool partial diagnostic");
+    assert_eq!(diagnostic.location.path, outer);
+    assert_eq!(
+        (diagnostic.location.line, diagnostic.location.column),
+        (1, 3)
+    );
+}
+
+#[test]
 fn project_load_diagnostics_preserve_source_and_missing_file_locations() {
     let nonce = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
