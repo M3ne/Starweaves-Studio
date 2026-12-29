@@ -39,6 +39,8 @@ compatibility remains explicitly deferred to a future work session.
 
 **Goal:** Reproduce command/telemetry wire behavior.
 
+**Status:** Planned; implementation has not started.
+
 - Implement packet encoding and telemetry decoding.
 - Port conversions, processors, limits, and counters.
 - Implement TCP, UDP, serial, and stream abstractions.

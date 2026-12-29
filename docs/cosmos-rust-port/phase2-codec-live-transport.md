@@ -1,0 +1,258 @@
+# Phase 2: codec and live transport
+
+## Goal and status
+
+Phase 2 is the first runtime behavior phase of the Rust port. It consumes the
+source-located packet and project models produced by Phase 1 and reproduces
+COSMOS 4.5.2 command/telemetry wire behavior.
+
+The target behavior includes:
+
+- exact command packet construction and validation;
+- exact telemetry buffer identification and item decoding;
+- supported conversion, processor, limits, counter, and packet-state behavior;
+- fixed, length, terminated, CRC, override, and ignore protocol framing;
+- TCP/IP, UDP, serial, stream, and in-memory transport abstractions;
+- interface startup, connection, reconnect, shutdown, and error handling; and
+- differential comparison with the pinned Ruby 2.5 golden corpus.
+
+Phase 2 does not implement server orchestration, JSON API routing, packet logs,
+replay persistence, procedures, or the desktop workbench. Those remain Phase 3,
+Phase 4, and Phase 5 work.
+
+**Current status:** Phase 2 planning is complete; implementation has not started.
+The Phase 1 model and configuration crates are implemented, while
+`cosmos-codec` and `cosmos-transport` currently contain only crate boundaries.
+The compatibility artifacts for command bytes, decoded telemetry, and limits
+transitions already exist, but no Rust codec or transport implementation has
+been added to consume them.
+
+## Inputs from completed phases
+
+Phase 0 provides the pinned COSMOS 4.5.2 repository revision, demo and install
+fixtures, golden command/telemetry/limits artifacts, the corpus manifest, and
+the Docker-based Ruby reference runner.
+
+Phase 1 provides:
+
+- project and target configuration models;
+- source-located command and telemetry packet/item models;
+- fixed layouts, packet lengths, item offsets, byte orders, arrays, states,
+  units, identifiers, limits, conversions, processors, metadata, and overrides;
+- supported XTCE fixed-layout subsets and source-located XTCE diagnostics;
+- a known boundary for dynamic XTCE layouts, advanced restrictions, custom
+  alarms/calibrators, and remaining XML constructs.
+
+Phase 2 must not silently reinterpret a Phase 1 diagnostic or unsupported model
+entry as a valid fixed layout. Unsupported runtime layouts remain explicit
+errors or documented scope exclusions.
+
+## Implementation work packages
+
+### 1. Public codec API
+
+The codec crate should expose typed operations rather than directly depending on
+the server or desktop. The first implementation should define:
+
+- packet value or parameter maps;
+- command construction input and command buffer output;
+- decoded item values and packet metadata;
+- limits state and transition output;
+- conversion/processor execution results; and
+- codec diagnostics with source locations where the model provides them.
+
+The public types should remain independent from Ruby and serialization details.
+The JSON and server layers will adapt to these types in later phases.
+
+### 2. Bit and byte operations
+
+Implement exact bit-oriented reads and writes around `PacketDefinition`,
+`ItemDefinition`, and item-specific layout:
+
+- unsigned and signed integers;
+- 32-bit and 64-bit floating-point values;
+- fixed strings and binary blocks;
+- fixed arrays and array lengths;
+- packet byte order and item byte-order overrides;
+- required fields, state resolution, constraints, defaults, and overflow rules;
+- exact length and remaining-bit validation;
+- no silent truncation or padding of invalid command values.
+
+The implementation must distinguish source offsets, raw buffer positions, and
+post-conversion values. It must preserve Ruby-compatible packet length behavior
+without flattening source items that Phase 1 retained for replacement and
+diagnostics.
+
+### 3. Command encoding
+
+Command construction should use the effective project packet model, apply
+command overrides, and resolve supported parameter values. The result should
+contain both the encoded bytes and the selected effective values needed for
+verification.
+
+The initial acceptance set is `corpus/golden/command_bytes.jsonl`, starting with
+the `COLLECT` and `SETPARAMS` demo commands. Additional cases should cover
+defaults, states, arrays, overflow, required values, and malformed layouts.
+
+### 4. Telemetry decoding
+
+Telemetry decoding should identify packets from the project model and then:
+
+- extract raw item values at packet/item offsets;
+- apply byte order and item size rules;
+- decode arrays, strings, blocks, enums, integer, and floating-point values;
+- apply read conversions;
+- compute limits state and packet counters;
+- retain packet time/count metadata when available; and
+- return diagnostics for unsupported layouts or data that violates boundaries.
+
+The primary acceptance artifact is
+`corpus/golden/decoded_telemetry.jsonl`. Fixture comparisons should normalize
+Ruby-visible values but retain exact packet buffer and raw layout checks.
+
+### 5. Conversions and processors
+
+Phase 1 already retains supported conversion declarations:
+
+- polynomial read/write conversion;
+- named read/write conversion;
+- segmented read/write conversion; and
+- generic conversion source blocks.
+
+Phase 2 will implement the supported built-ins and model-hosted data. Arbitrary
+named Ruby classes and generic Ruby bodies are not core runtime behavior:
+they must be unsupported or delegated to the later compatibility bridge. Their
+presence must not change the meaning of a packet model in ways that depend on
+class construction or side effects.
+
+Processors and limits response classes follow the same boundary. Processor
+argument and limits data can be retained and represented by Rust, but executing
+custom Ruby class behavior remains a compatibility decision outside the core
+codec.
+
+### 6. Limits and counters
+
+Use `LimitSetDefinition`, `LimitsResponseDefinition`, `LimitsGroup`, item limits,
+and runtime packet state to calculate:
+
+- blue and green states;
+- yellow low/high and red low/high states;
+- persistence and disabled/enable behavior;
+- limits-group membership;
+- packet, item, and received counters; and
+- packet/limits transition records.
+
+The limits transition golden is
+`corpus/golden/limits_transitions.jsonl`. Tests should cover threshold
+boundaries, persistence, replacement, and numeric overflow. The model's
+`i128` persistence and finite Rust threshold rules are intentional Phase 1
+compatibility boundaries unless a later implementation demonstrably supports
+more.
+
+### 7. Transport and protocol abstractions
+
+`cosmos-transport` should define traits and typed state for in-memory and
+operating-system transports. Protocol wrappers should be composable and must
+preserve partial data.
+
+The implementation sequence should be:
+
+1. codec and protocol unit tests using in-memory streams;
+2. fixed-length and terminated framing;
+3. length-based framing;
+4. CRC/checksum and override/ignore behavior;
+5. TCP/IP and UDP transport backends;
+6. serial and platform stream support;
+7. interface lifecycle, reconnect, timeout, and bounded queue tests.
+
+Protocol implementation must not drop bytes at buffer boundaries or convert
+state-machine failures into successful partial packets.
+
+### 8. Interface lifecycle
+
+An interface should expose explicit states and operations:
+
+- configured;
+- starting;
+- connected;
+- disconnecting/reconnecting;
+- stopped; and
+- failed with a diagnostic.
+
+Start, stop, read, write, timeout, disconnect, reconnect, cancellation, and
+graceful shutdown must be testable without a desktop or server process.
+Receive and send queues should be bounded, and cancellation must stop tasks
+without blocking shutdown indefinitely.
+
+### 9. Verification and differential coverage
+
+The first Rust acceptance tests should use the existing golden artifacts:
+
+- `corpus/golden/command_bytes.jsonl`
+- `corpus/golden/decoded_telemetry.jsonl`
+- `corpus/golden/limits_transitions.jsonl`
+
+Relevant Ruby-backed cases should be checked through the existing differential
+harness or focused Rust test adapters. New tests should validate exact
+buffers/fields and source-located failures for unsupported layouts.
+
+Packet logs and replay sequences remain Phase 3, as do server API responses.
+They should not block or obscure Phase 2 codec/transport implementation unless
+their types are simple dependencies needed for a transport test.
+
+## Current implementation boundaries
+
+- `crates/cosmos-model` is implemented for the supported Phase 1 model and is
+  the primary input to Phase 2.
+- `crates/cosmos-config` is implemented for project and configuration loading.
+- `crates/cosmos-codec/src/lib.rs` is currently a boundary comment only.
+- `crates/cosmos-transport/src/lib.rs` is currently a boundary comment only.
+- Server, replay, API, procedure, and desktop crates remain placeholders.
+- The Phase 0 corpus contains the baseline wire and limits artifacts needed for
+  acceptance work.
+
+## Intentional scope exclusions
+
+- General Ruby ERB and arbitrary Ruby class execution.
+- Custom conversion, processor, and limits-response class construction in the
+  Rust core.
+- Unimplemented dynamic XTCE layouts and advanced XTCE restrictions.
+- Packet log and replay persistence.
+- Server orchestration and JSON API response compatibility.
+- Qt or desktop UI work.
+
+Where a fixture requires behavior that the core cannot implement safely, add a
+source-located diagnostic or a documented unsupported feature. Do not silently
+drop an item or invent a fixed value.
+
+## Verification commands
+
+Run from the repository root:
+
+```powershell
+cargo fmt --all -- --check
+cargo test --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+python scripts/validate-corpus.py
+python -m unittest discover -s scripts -p "test_*.py"
+```
+
+For a Ruby golden refresh, use the pinned baseline:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1
+```
+
+## Phase 2 exit
+
+Phase 2 is complete only when:
+
+- command bytes match the pinned Ruby golden corpus;
+- decoded telemetry matches the pinned Ruby golden corpus;
+- supported conversion, processor, limits, and counter behavior is covered;
+- limits transitions match or have exact documented intentional differences;
+- fixed/length/terminated/CRC/override/ignore protocol behavior is tested;
+- TCP/IP, UDP, serial, and in-memory transport lifecycle behavior is tested;
+- source-located diagnostics cover malformed packets and unsupported layouts;
+- workspace tests, Clippy, corpus validation, and Python validation pass; and
+- remaining unsupported runtime behavior is recorded, not hidden.

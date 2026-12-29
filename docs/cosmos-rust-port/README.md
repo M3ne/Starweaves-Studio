@@ -40,6 +40,7 @@ implementation.
 5. [Validation and risk controls](05-validation-and-risk.md)
 6. [Phase 0 baseline](phase0-baseline.md)
 7. [Phase 1 configuration and model status](phase1-configuration-model.md)
+8. [Phase 2 codec and live transport status](phase2-codec-live-transport.md)
 
 ## Guiding decisions
 

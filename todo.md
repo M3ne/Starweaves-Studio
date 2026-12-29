@@ -1,107 +1,181 @@
-# Phase 0  - Baseline and Acceptance Corpus
+# Phase 2 - Codec and live transport
 
-- [x] Create this Phase 0 activity list.
-- [x] Inspect the migration plan and current-state documentation.
-- [x] Identify the Phase 0 baseline commands and acceptance corpus requirements.
-- [x] Capture the current repository and build/test baseline.
-- [x] Create or update the acceptance corpus for the migration.
-- [x] Run the acceptance corpus against the current implementation.
-- [x] Record baseline results, gaps, and next actions.
-- [x] Verify the Phase 0 deliverables and summarize completion.
-- [x] Generate the Ruby 2.5 COSMOS 4.5.2 golden corpus.
-- [x] Generate the configuration, API, interface, and source inventory.
-- [x] Promote reproducible golden artifacts and binary packet log.
-- [x] Configure differential cases for every artifact category.
-- [x] Add the reproducible Phase 0 Docker runner.
-- [x] Close the Phase 0 exit gate.
+## 0. Create the Phase 2 plan
 
-# Phase 1
-- [x] Limits groups: compare membership against Ruby.
-- [x] Source-location audit: verify fixture objects and representative diagnostics.
-- [x] Diagnostic coverage: test configuration, packet, override, partial and template error locations.
-- [x] Diagnose malformed loop headers, unmatched template ends and unsupported ERB comments.
-- [x] Verify inline ERB and rejected-constraint-modifier diagnostic locations.
-- [x] Audit project-loading, limits-group, modifier and empty-loop diagnostic locations.
-- [x] Diagnose ignored Ruby-like lines, unsupported configuration ERB and target discovery failures.
-- [x] Discover nested packet definitions and report unsupported XTCE files.
-- [x] Compare representative packet diagnostics and locations against Ruby.
-- [x] Audit invalid render forms, nested partial names and appended-item offset overflow locations.
-- [x] Generated objects and overrides: cover SYSTEM META fallbacks.
-- [x] Create implicit SYSTEM target and load its available configuration and packet files.
-- [x] Compare duplicate-item replacement and limits groups across packet files with Ruby.
-- [x] Compare cross-target limits-group ordering for explicit, automatic and aliased targets with Ruby.
-- [x] Preserve generic conversion override bodies and compare them with Ruby.
-- [x] Diagnose unterminated quotes without creating items from partial tokens.
-- [x] Compare selected limits declaration validation and persistence formats with Ruby.
-- [x] Compare decimal limits threshold formats, ordering and diagnostic locations with Ruby.
-- [x] Support the optional target filename in `DECLARE_TARGET` and compare it with Ruby, including aliases.
-- [x] Capture a basic Ruby XTCE reference fixture.
-- [x] Load basic scalar XTCE telemetry and compare the reference fixture with Ruby.
-- [x] Compare scalar XTCE commands, polynomial calibration and static alarm limits with Ruby.
-- [x] Compare fixed telemetry arrays and simple base-container inheritance with Ruby.
-- [x] Compare fixed command arrays, base commands and argument assignments with Ruby.
-- [x] Compare enumerations, units, fixed strings and binary fields, and integer container restrictions with Ruby.
-- [x] Compare fixed entry offsets and mixed and inherited byte orders with Ruby.
-- [x] Compare direct integer equality restrictions and selected malformed XTCE values with Ruby.
-- [x] Check source-located diagnostics for unsupported dynamic XTCE sizes and offsets.
-- [x] Compare malformed XTCE XML and missing-reference diagnostics with Ruby.
-- [x] Compare additional malformed packet declarations and unknown keywords against Ruby.
+- [x] Replace the checklist with the Phase 2 codec and live transport work
+  packages.
+- [x] Add the Phase 2 target and current-status document.
+- [x] Link the Phase 2 document from the documentation index.
 
-## Phase 1 remaining work (excluding XTCE)
+## 1. Establish the implementation boundary
 
-Use the pinned COSMOS 4.5.2 Ruby reference for comparisons. Add focused
-regression cases and document intentional differences; do not treat Ruby class
-execution, packet encoding or telemetry decoding as Phase 1 requirements.
+- [ ] Review the Phase 1 packet model and the public fields that Phase 2 codec
+  code will consume.
+- [ ] Inventory COSMOS fixed, length, terminated, CRC, override, ignore,
+  TCP/IP, UDP, serial, and stream behavior required by the Phase 0 corpus.
+- [ ] Inventory conversion, processor, limits, counter, and packet-time behavior
+  used by the demo and install fixtures.
+- [ ] Record which Ruby runtime behaviors can be reproduced directly in Rust,
+  which require a compatibility bridge, and which are intentionally unsupported.
+- [ ] Define the public Phase 2 API shapes for packet values, encoded packets,
+  decoded packets, interface state, protocol state, and diagnostics.
+- [ ] Add crate dependencies only where a concrete implementation or test
+  requires them; keep `cosmos-codec` independent of desktop and server concerns.
 
-### Limits and numeric validation
+## 2. Implement bit and byte codec primitives
 
-- [x] Compare and support Ruby-compatible hexadecimal limits thresholds,
-  including signed values, fractional/exponent forms, malformed values and
-  threshold ordering; preserve source arguments and diagnostic locations.
-- [x] Compare remaining limits numeric edge cases, including overflow and
-  persistence values outside Rust's `i128` range; resolve or explicitly
-  document any supported-range differences.
+- [ ] Add source-free bit-buffer helpers for exact length, offset, overflow,
+  truncation, and remaining-bit checks.
+- [ ] Implement packet byte-order handling for `BIG_ENDIAN` and `LITTLE_ENDIAN`.
+- [ ] Implement item byte-order overrides independently of packet byte order.
+- [ ] Implement unsigned integer, signed integer, 32-bit float, 64-bit float,
+  fixed string, block, array, and derived item encoding or decoding as required
+  by the model.
+- [ ] Validate command parameters before writing, including required fields,
+  minimum and maximum constraints, states, overflow rules, and item widths.
+- [ ] Implement default-value, state, and symbolic parameter resolution without
+  mutating the source packet model.
+- [ ] Preserve source-located errors for invalid parameter values and layout
+  failures instead of silently truncating or padding.
+- [ ] Add focused unit tests for boundary values, mixed byte orders, arrays,
+  little-endian floats, signed integers, and invalid buffer lengths.
 
-  Ruby accepts arbitrary-size persistence and floating-point overflow to
-  infinity; Rust reports a source-located error for persistence outside `i128`
-  or non-finite thresholds. These differences are covered by reference cases.
+## 3. Implement command and telemetry packet operations
 
-### Model comparisons
+- [ ] Build command buffers from `PacketDefinition` and item definitions.
+- [ ] Return complete command metadata and the exact encoded buffer expected by
+  `corpus/golden/command_bytes.jsonl`.
+- [ ] Decode telemetry buffers into typed item values and raw packet metadata.
+- [ ] Apply item and packet offsets, array lengths, fixed strings, block fields,
+  and duplicate-item replacement semantics.
+- [ ] Preserve packet counts, received counts, receive time, and packet time
+  fields with the model data available in Phase 2.
+- [ ] Produce source-located diagnostics for unsupported layouts or runtime
+  values instead of partial decoded packets.
+- [ ] Add Rust golden tests for the command and decoded-telemetry corpus cases.
+- [ ] Compare exact Ruby-generated command buffers and normalized decoded values
+  for the demo fixture; document any proven floating-point or intentional
+  compatibility differences.
 
-- [x] Compare custom limits response and processor class declarations and
-  arguments against Ruby, including replacement and quoted arguments; document
-  what cannot be inferred without executing custom Ruby classes.
-- [x] Compare custom named conversion declarations and arguments with Ruby,
-  including read/write conversions and overrides.
-- [x] Audit remaining model fields in the demo and install fixtures against
-  Ruby and extend snapshots for fields not yet compared.
-- [x] Compare additional generated objects and override interactions beyond
-  the covered `SYSTEM META` and implicit-target cases.
+## 4. Port conversion behavior
 
-### Diagnostics, templates and tool configuration
+- [ ] Implement polynomial read and write conversion evaluation using the model's
+  coefficients.
+- [ ] Implement segmented read and write conversion evaluation for supported
+  segment forms.
+- [ ] Implement built-in named conversions represented by the Phase 1 model,
+  including only behavior that can be reproduced deterministically in Rust.
+- [ ] Implement generic and custom named conversion execution boundaries
+  explicitly; do not execute arbitrary Ruby strings or fabricate class state.
+- [ ] Apply conversion overrides consistently to command writes and telemetry
+  reads.
+- [ ] Reuse existing model locations and source statements when conversion
+  execution fails.
+- [ ] Add boundary and malformed-conversion tests, including coefficients,
+  segment gaps, overflow, and non-finite values.
+- [ ] Compare supported conversion results against Ruby golden/model fixtures.
 
-- [x] Expand Ruby differential cases for malformed values and unknown keywords
-  in system, target, tool and packet contexts; check rejection, error line and
-  Rust source column, and compare messages where practical.
-- [x] Audit source locations for remaining malformed declarations and
-  unsupported templates, including nested partials and expanded loop bodies.
-- [x] Inventory template constructs used by existing projects; implement the
-  required subset or explicitly document unsupported constructs and verify
-  their source-located diagnostics. General Ruby ERB is not currently supported.
-- [x] Compare context-dependent tool syntax and arity with Ruby; implement or
-  document unsupported tool semantics without imposing global rules on
-  overloaded keywords.
-- [x] Review and document known intentional differences, including orphaned
-  limits-group items, unterminated quotes and directory symlink discovery.
+## 5. Port packet processors, limits, and counters
 
-### Exit gate
+- [ ] Implement read and write processor dispatch for supported built-in
+  processor names and arguments.
+- [ ] Implement packet counters and item counters from the model and runtime
+  packet state.
+- [ ] Implement limits evaluation for blue, green, yellow, red, persistence,
+  disabled sets, and enabled/disabled state.
+- [ ] Implement limits groups and limits response dispatch only for behavior that
+  can be represented in Rust without executing custom Ruby classes.
+- [ ] Preserve limits state transitions, stale state, and current item values
+  for telemetry consumers.
+- [ ] Add focused tests for thresholds, persistence, thresholds outside the
+  Rust numeric range, groups, and state transitions.
+- [ ] Add Rust golden tests that reproduce
+  `corpus/golden/limits_transitions.jsonl`.
+- [ ] Document unsupported custom processor, limits-response, and Ruby-class
+  behavior as explicit compatibility gaps.
 
-- [x] Reproduce the Ruby references and run the Phase 1 verification commands;
-  confirm demo and install load without unexplained differences and loaded
-  objects have source locations. Update the Phase 1 documentation.
+## 6. Implement transport and protocol abstractions
 
-Remaining XTCE compatibility is deferred and excluded from this gate; see
-[TODO_XTCE.md](TODO_XTCE.md).
+- [ ] Add transport traits for TCP/IP, UDP, serial, and in-memory/stream
+  interfaces with typed lifecycle and I/O operations.
+- [ ] Define connection states, start, stop, reconnect, send, receive, timeout,
+  and shutdown behavior.
+- [ ] Implement fixed-length and length-based protocol framing.
+- [ ] Implement terminated protocol framing and line or delimiter edge cases.
+- [ ] Implement CRC and checksum framing for the supported fixture subset.
+- [ ] Implement override and ignore protocol behavior needed by the demo
+  interfaces.
+- [ ] Compose protocol wrappers in a deterministic order and retain protocol
+  state across partial reads and writes.
+- [ ] Preserve packet boundaries and avoid silent truncation, dropped bytes, or
+  blocking cleanup.
+- [ ] Add unit and integration tests using in-memory transports before adding
+  OS-specific TCP, UDP, or serial backends.
+- [ ] Add source-located interface and protocol diagnostics where configuration
+  can provide a source location.
 
-Phase 1 is complete with the exception of the explicitly deferred XTCE
-compatibility work tracked in `TODO_XTCE.md`.
+## 7. Implement live interface lifecycle
+
+- [ ] Define interface, router, and stream traits behind the
+  `cosmos-transport` crate.
+- [ ] Implement start, connect, read, write, disconnect, reconnect, stop, and
+  graceful-shutdown transitions.
+- [ ] Add bounded receive/send queues and cancellation-safe task shutdown.
+- [ ] Add timeout and error-policy configuration with no success-shaped
+  fallback on invalid state.
+- [ ] Ensure telemetry input and command output are routed through typed packet
+  objects rather than raw UI or server-specific structures.
+- [ ] Add lifecycle tests for partial data, timeouts, reconnects, disconnects,
+  and cancellation.
+- [ ] Keep server orchestration and API routing out of this phase unless a
+  transport test needs a minimal local harness.
+
+## 8. Add acceptance and differential coverage
+
+- [ ] Add corpus adapters or test helpers that load the Phase 1 project model
+  and execute Phase 2 codec operations.
+- [ ] Verify command bytes, decoded telemetry, limits transitions, and supported
+  conversion cases against Ruby golden files.
+- [ ] Add negative tests for malformed packets, unsupported layouts, invalid
+  values, I/O failures, protocol residue, and queue cancellation.
+- [ ] Use the existing differential harness for selected Ruby/Rust command
+  templates and fixtures.
+- [ ] Keep packet-log and replay acceptance deferred to the Phase 3 exit gate
+  unless implementation work can be clearly isolated and already required by
+  Phase 2 tests.
+- [ ] Reproduce baseline references with `phase0/run.ps1` after golden fixtures
+  or expected model data change.
+
+## 9. Document and close the Phase 2 gate
+
+- [x] Add `docs/cosmos-rust-port/phase2-codec-live-transport.md` with target,
+  current status, supported behavior, intentional differences, and verification
+  commands.
+- [x] Link Phase 2 status from the documentation index.
+- [ ] Update `corpus/README.md` only for new Rust acceptance coverage or changed
+  corpus semantics.
+- [ ] Update the roadmap status for Phase 2 after the exit gate passes.
+- [ ] Run formatting, workspace tests, Clippy, corpus validation, and Python
+  validation:
+
+  ```powershell
+  cargo fmt --all -- --check
+  cargo test --workspace --all-targets
+  cargo clippy --workspace --all-targets -- -D warnings
+  python scripts/validate-corpus.py
+  python -m unittest discover -s scripts -p "test_*.py"
+  ```
+
+- [ ] Confirm command bytes and decoded telemetry pass the corpus with no
+  unexplained differences.
+- [ ] Confirm limits transitions pass the corpus or are explicitly documented
+  with exact intentional differences.
+- [ ] Confirm live transport tests cover TCP, UDP, serial, stream, and protocol
+  lifecycle behavior represented by the scope.
+- [ ] Record remaining unsupported XTCE runtime layouts and Ruby custom class
+  behavior as explicit future work, not a Phase 2 success fallback.
+
+**Phase 2 exit:** Command and telemetry wire behavior, supported conversions,
+limits/counters, and live transport lifecycle match the Phase 0 compatibility
+corpus or have documented, source-located, deliberate differences. Packet logs,
+replay, server APIs, and desktop UI remain outside this phase.
