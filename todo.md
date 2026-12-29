@@ -85,7 +85,7 @@ execution, packet encoding or telemetry decoding as Phase 1 requirements.
   Rust source column, and compare messages where practical.
 - [x] Audit source locations for remaining malformed declarations and
   unsupported templates, including nested partials and expanded loop bodies.
-- [ ] Inventory template constructs used by existing projects; implement the
+- [x] Inventory template constructs used by existing projects; implement the
   required subset or explicitly document unsupported constructs and verify
   their source-located diagnostics. General Ruby ERB is not currently supported.
 - [ ] Compare context-dependent tool syntax and arity with Ruby; implement or

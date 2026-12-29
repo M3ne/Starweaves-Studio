@@ -83,6 +83,22 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   are detected using file identity when available. Inline template syntax in
   zero-iteration loops is checked without emitting output or reading their
   partials.
+  The current corpus inventory contains 54 ERB-bearing `.txt` lines: 29 in
+  packet definitions, 6 in tool configurations and 19 in screen definitions.
+  Packet constructs use target-name interpolation, `(1..5).each` loops,
+  integer locals and partial renders, and are supported. The tool cases are
+  four whole-line partial renders plus two commented-out ERB lines, and are
+  supported or ignored. Screen files additionally use `Integer#times`,
+  arithmetic, filesystem expressions and trailing comments after `<% end %>`.
+  Screen files are UI Phase 5 templates rather than files discovered by the
+  Phase 1 loader; if parsed as configuration, these constructs produce
+  source-located diagnostics.
+
+  The fixtures also contain 306 ERB-bearing lines in handbook `*.html.erb`
+  templates. These execute general Ruby over runtime packet models and are
+  outside Phase 1. Non-`.txt` handbook templates are not discovered as tool
+  configuration; direct parsing diagnoses unsupported Ruby ERB without
+  evaluating it.
 - Project loading adds the reserved telemetry time/count items and a command
   derived from `SYSTEM META` telemetry. If the telemetry is missing, a required
   item has the wrong offset or size, or a `SYSTEM META` command is declared,
@@ -252,13 +268,9 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Extend source-location checks to remaining malformed declarations and
-   unsupported templates, including nested tool partials and expanded loops.
-2. Inventory template constructs used by existing projects and implement the
-   required safe subset or document source-located unsupported constructs.
-3. Compare context-dependent tool syntax and arity with Ruby without applying
+1. Compare context-dependent tool syntax and arity with Ruby without applying
    global rules to overloaded keywords.
-4. Document remaining intentional diagnostic, template and discovery
+2. Document remaining intentional diagnostic, template and discovery
    differences.
 
 XTCE work is tracked separately in [TODO_XTCE.md](../../TODO_XTCE.md).

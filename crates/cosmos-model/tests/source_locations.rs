@@ -526,6 +526,109 @@ fn unsupported_packet_templates_are_diagnosed_at_the_source() {
 }
 
 #[test]
+fn fixture_template_constructs_are_supported_or_source_located() {
+    fn count_erb_lines(path: &Path, counts: &mut (usize, usize, usize, usize)) {
+        for entry in fs::read_dir(path).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if path.is_dir() {
+                count_erb_lines(&path, counts);
+                continue;
+            }
+            let is_text = path.extension().is_some_and(|extension| extension == "txt");
+            let is_erb = path.extension().is_some_and(|extension| extension == "erb");
+            if !is_text && !is_erb {
+                continue;
+            }
+            let lines = fs::read_to_string(&path)
+                .unwrap()
+                .lines()
+                .filter(|line| line.contains("<%"))
+                .count();
+            if is_text {
+                let value = path.to_string_lossy();
+                if value.contains("cmd_tlm") {
+                    counts.0 += lines;
+                } else if value.contains("tools") && !value.contains("screens") {
+                    counts.1 += lines;
+                } else if value.contains("screens") {
+                    counts.2 += lines;
+                }
+            } else {
+                counts.3 += lines;
+            }
+        }
+    }
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/fixtures/cosmos-4.5.2");
+    let mut inventory = (0, 0, 0, 0);
+    count_erb_lines(&corpus, &mut inventory);
+    assert_eq!(inventory, (29, 6, 19, 306));
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/fixtures/cosmos-4.5.2/demo/targets/INST/screens");
+    let ground = fixture.join("ground.txt");
+    let ground_source = fs::read_to_string(&ground).unwrap();
+    let result = parse_packet_file_resolved(&ground, &ground_source, "INST");
+    for (line, marker, message) in [
+        (10, "<% 11.times", "unsupported ERB control expression"),
+        (12, "<%= 50 * x", "unsupported ERB expression"),
+        (13, "<% end %>", "unsupported ERB control expression"),
+    ] {
+        let diagnostic = result
+            .diagnostics
+            .iter()
+            .find(|diagnostic| {
+                diagnostic.location.line == line && diagnostic.message.contains(message)
+            })
+            .unwrap_or_else(|| panic!("{line} {message}: {:?}", result.diagnostics));
+        let source_line = ground_source.lines().nth(line - 1).unwrap();
+        assert_eq!(diagnostic.location.path, ground);
+        assert_eq!(
+            diagnostic.location.column,
+            source_line[..source_line.find(marker).unwrap()]
+                .chars()
+                .count()
+                + 1
+        );
+    }
+
+    let commanding = fixture.join("commanding.txt");
+    let commanding_source = fs::read_to_string(&commanding).unwrap();
+    let result = parse_packet_file_resolved(&commanding, &commanding_source, "INST");
+    let line = 35;
+    let source_line = commanding_source.lines().nth(line - 1).unwrap();
+    let diagnostic = result
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.location.line == line)
+        .expect("filesystem expression diagnostic");
+    assert!(diagnostic.message.contains("unsupported ERB expression"));
+    assert_eq!(diagnostic.location.path, commanding);
+    assert_eq!(
+        diagnostic.location.column,
+        source_line[..source_line.find("<%= Dir").unwrap()]
+            .chars()
+            .count()
+            + 1
+    );
+
+    let install_tools = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/fixtures/cosmos-4.5.2/install/tools/handbook_creator/templates");
+    let handbook = install_tools.join("command_packets.html.erb");
+    let handbook_source = fs::read_to_string(&handbook).unwrap();
+    let document = parse_document(&handbook, &handbook_source);
+    let diagnostic = document
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.location.line == 2)
+        .expect("general Ruby ERB diagnostic");
+    assert!(diagnostic
+        .message
+        .contains("unsupported ERB control expression"));
+    assert_eq!(diagnostic.location.column, 1);
+}
+
+#[test]
 fn malformed_template_blocks_report_their_original_locations() {
     let cases = [
         ("  <% end %>\n", "no matching supported loop"),
