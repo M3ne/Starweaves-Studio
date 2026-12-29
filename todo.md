@@ -17,7 +17,7 @@
   used by the demo and install fixtures.
 - [x] Record which Ruby runtime behaviors can be reproduced directly in Rust,
   which require a compatibility bridge, and which are intentionally unsupported.
-- [ ] Define the public Phase 2 API shapes for packet values, encoded packets,
+- [x] Define the public Phase 2 API shapes for packet values, encoded packets,
   decoded packets, interface state, protocol state, and diagnostics.
 - [ ] Add crate dependencies only where a concrete implementation or test
   requires them; keep `cosmos-codec` independent of desktop and server concerns.

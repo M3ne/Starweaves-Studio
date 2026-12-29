@@ -373,6 +373,233 @@ This classification follows the migration sequence:
 - The final release must not require Ruby. Bridge support is a migration
   mechanism, not a permanent dependency in codec or transport crates.
 
+## Proposed public Phase 2 API shapes
+
+The Phase 2 public API should describe values and runtime state explicitly,
+while consuming `PacketDefinition` and `ItemDefinition` from `cosmos-model`.
+The names below are API contracts for implementation planning, not current
+source-level declarations.
+
+### Packet values
+
+Packet values should distinguish raw values, converted values, formatted
+values, and derived values:
+
+```rust
+pub enum PacketValue {
+    Integer(i128),
+    Unsigned(u128),
+    Float(f64),
+    String(Vec<u8>),
+    Array(Vec<PacketValue>),
+    Derived(Box<PacketValue>),
+}
+
+pub struct PacketValueSet {
+    pub packet: PacketIdentity,
+    pub raw: HashMap<String, PacketValue>,
+    pub converted: HashMap<String, PacketValue>,
+    pub formatted: HashMap<String, String>,
+}
+
+pub struct PacketIdentity {
+    pub target: String,
+    pub packet: String,
+    pub kind: PacketKind,
+}
+```
+
+The codec should not replace `PacketDefinition` or `ItemDefinition` with
+post-conversion values. Item names in these maps should be case-normalized
+consistently with the model, and each item operation should retain the
+`SourceLocation` of the relevant item or packet declaration.
+
+### Command encoding
+
+Command encoding should take explicit parameters and return an exact buffer
+with its effective packet values:
+
+```rust
+pub struct EncodeCommandRequest {
+    pub target: String,
+    pub packet: String,
+    pub parameters: HashMap<String, PacketValue>,
+}
+
+pub struct EncodedPacket {
+    pub identity: PacketIdentity,
+    pub buffer: Vec<u8>,
+    pub effective_values: PacketValueSet,
+}
+
+pub struct CodecResult<T> {
+    pub value: Option<T>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+```
+
+Encoding should resolve defaults and states only inside a request operation.
+It must validate required fields, constraints, overflow policy, width, array
+size, and supported conversions. `PacketDefinition.length_bits` should control
+the exact output length; unsupported layout fields should return diagnostics
+rather than partial encoded packets.
+
+### Telemetry decoding
+
+Telemetry decoding should return raw and converted item values, packet metadata,
+and runtime transition information:
+
+```rust
+pub struct DecodeTelemetryRequest {
+    pub target: String,
+    pub packet: String,
+    pub buffer: Vec<u8>,
+    pub receive_time: Option<SystemTime>,
+}
+
+pub struct DecodedPacket {
+    pub identity: PacketIdentity,
+    pub values: PacketValueSet,
+    pub metadata: PacketRuntimeMetadata,
+}
+
+pub struct PacketRuntimeMetadata {
+    pub packet_time: Option<SystemTime>,
+    pub receive_time: Option<SystemTime>,
+    pub received_count: u64,
+    pub packet_count: u64,
+    pub stale: bool,
+}
+```
+
+The packet identity may initially be resolved from the target and packet
+definition; future identification overloads may accept a set of packet
+definitions and classify a raw buffer using COSMOS packet IDs. The latter
+does not belong in `PacketDefinition` and should remain a codec operation.
+
+### Limits and processor state
+
+Limits and processor state should be explicit runtime values:
+
+```rust
+pub enum LimitsState {
+    Blue,
+    Green,
+    YellowLow,
+    YellowHigh,
+    RedLow,
+    RedHigh,
+    Stale,
+    Disabled,
+}
+
+pub struct ItemRuntimeState {
+    pub limits_state: Option<LimitsState>,
+    pub stale: bool,
+    pub limits_persistence: u32,
+}
+
+pub struct ProcessorRuntimeState {
+    pub recent_samples: Vec<f64>,
+    pub low_watermark: Option<f64>,
+    pub high_watermark: Option<f64>,
+}
+```
+
+Counters may grow beyond the `u64` shape where a project uses larger values;
+the exact storage width will be selected and tested before implementation.
+Processor state should be keyed by packet, processor name, and item name.
+
+### Interface state
+
+Interface state belongs in `cosmos-transport` and should not reuse packet
+model types:
+
+```rust
+pub enum InterfaceState {
+    Configured,
+    Starting,
+    Connected,
+    Disconnected,
+    Reconnecting,
+    Stopping,
+    Stopped,
+    Failed,
+}
+
+pub struct InterfaceStatus {
+    pub name: String,
+    pub state: InterfaceState,
+    pub reconnect_attempt: u32,
+    pub last_error: Option<Diagnostic>,
+}
+```
+
+Interface operations should use an async trait or equivalent, with explicit
+start, stop, connect, disconnect, read, write, and shutdown outcomes. Queue
+and protocol state remain separate from `InterfaceStatus`.
+
+### Protocol state
+
+Protocol implementations should expose supported configuration and retained
+partial state:
+
+```rust
+pub struct ProtocolStatus {
+    pub name: String,
+    pub direction: ProtocolDirection,
+    pub state: ProtocolState,
+}
+
+pub enum ProtocolDirection {
+    Read,
+    Write,
+    ReadWrite,
+}
+
+pub enum ProtocolState {
+    Idle,
+    Collecting,
+    PacketReady,
+    Failed,
+}
+```
+
+The concrete protocol trait will be finalized in `cosmos-transport` with
+byte-buffer input/output types. It should return no packet for incomplete
+input, return one or more complete packets for burst input, and retain
+partial framing bytes between calls.
+
+The public API may expose an opaque or trait-based protocol context rather
+than a fixed enum that incorrectly assumes fixed-length, length, terminated,
+CRC, override, ignore, or template state uses the same fields.
+
+### Diagnostics
+
+Phase 2 should reuse `cosmos-config::Diagnostic`,
+`cosmos-config::DiagnosticSeverity`, and `cosmos-config::SourceLocation`
+without redefining equivalent diagnostic records:
+
+```rust
+pub type Phase2Diagnostic = cosmos_config::Diagnostic;
+```
+
+Every runtime operation should expose diagnostics alongside an optional value:
+
+- codec layout or parameter failures point to the item or packet source
+  location;
+- protocol argument/configuration failures point to the interface or protocol
+  declaration location when configuration data supplies it;
+- transport I/O failures use an operational location or diagnostic code and
+  should not fabricate a source location;
+- unsupported Ruby class behavior should use an explicit unsupported diagnostic
+  rather than a generic I/O error or silent fallback.
+
+The proposed API is designed to keep `cosmos-codec` independent of desktop,
+server, and filesystem concerns. `cosmos-transport` owns interface/protocol
+runtime state and transport I/O; `cosmos-model` remains the immutable packet
+definition input.
+
 ## Inputs from completed phases
 
 Phase 0 provides the pinned COSMOS 4.5.2 repository revision, demo and install
