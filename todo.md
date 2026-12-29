@@ -11,18 +11,18 @@
 
 ## 1. Establish the server implementation boundary
 
-- [ ] Inventory the demo and install server configuration needed to start,
+- [x] Inventory the demo and install server configuration needed to start,
   route, stop, restart, and shut down the Rust server.
-- [ ] Inventory the existing command/telemetry API names, parameters, result
+- [x] Inventory the existing command/telemetry API names, parameters, result
   shapes, event types, and error behavior represented by the Phase 0 corpus.
-- [ ] Inventory packet-log formats, binary metadata, record offsets, filenames,
+- [x] Inventory packet-log formats, binary metadata, record offsets, filenames,
   hashes, timestamps, configuration names, and host fields.
-- [ ] Inventory replay controls, seek behavior, timing modes, packet ordering,
+- [x] Inventory replay controls, seek behavior, timing modes, packet ordering,
   start/stop conditions, and expected end-of-file behavior.
-- [ ] Define public Rust API shapes for server state, interface state, routers,
+- [x] Define public Rust API shapes for server state, interface state, routers,
   command and telemetry subscriptions, limits events, packet logs, replay state,
   and diagnostics.
-- [ ] Keep `cosmos-server`, `cosmos-replay`, and `cosmos-api` independent of
+- [x] Keep `cosmos-server`, `cosmos-replay`, and `cosmos-api` independent of
   desktop, UI, and procedure execution concerns.
 
 ## 2. Implement server state and orchestration

@@ -26,7 +26,9 @@ Phase 3 closes when:
 
 ## Current status
 
-**Planning status:** Open. The implementation crates are currently placeholders:
+**Planning status:** Open. The server implementation boundary is established;
+all work-package checklist items for boundary review are complete. The
+implementation crates are currently placeholders:
 
 - `cosmos-server/src/lib.rs` is a boundary comment for server orchestration.
 - `cosmos-replay/src/lib.rs` is a boundary comment for packet-log and replay
@@ -36,6 +38,86 @@ Phase 3 closes when:
 - `cosmos-procedures` remains separate and is not a Phase 3 implementation
   dependency.
 - `cosmos-desktop` remains separate and is not required for server gate testing.
+
+## Established implementation boundary
+
+### Project and server configuration
+
+The demo fixture defines listen/connect hosts and ports for the CTS API,
+preidentified packet stream, command router, replay API, and DART endpoints.
+It also defines log and output paths and default packet-log writer/reader
+class names. The command/telemetry server configuration declares interfaces,
+target-specific interface loading, a system interface, routers, routing
+memberships, protocol selection, packet-log writer settings, and logging modes.
+The Rust server boundary is to consume resolved project/model configuration and
+start or stop typed interface/router objects; it must not execute Ruby
+configuration classes or arbitrary server extension code.
+
+The install fixture uses the same server/configuration data model with its own
+target set and project paths. Server startup and replay behavior must therefore
+be data-driven and must not hard-code demo target names or paths.
+
+### API shape inventory
+
+The Phase 0 server API golden data establishes the initial compatibility subset:
+
+- `get_target_list`;
+- `get_cmd_list`;
+- `get_tlm_list`;
+- `get_cmd_param_list`;
+- `get_tlm_item_list`; and
+- `get_tlm_packet`.
+
+`cosmos-api` will expose these operations through a typed Rust API and a JSON
+adapter preserving the listed operation names, parameters, array shapes, state
+values, limits states, units, and null fields represented by the golden record.
+Additional API names are in scope only when fixture-backed or explicitly
+accepted by a differential case.
+
+### Packet-log and replay inventory
+
+The ready packet-log golden record establishes the following fields:
+
+- fixture and configuration name;
+- log type;
+- hostname;
+- binary filename;
+- byte size and SHA-256;
+- target/packet identity;
+- raw packet buffers;
+- receive timestamps; and
+- ordered packet sequence.
+
+The replay golden record establishes sequence offsets, raw packet buffers,
+packet receive timestamps, and two ordered packets. Replay delivery must
+preserve those offsets and packet order while applying only an explicitly
+selected timing policy.
+
+### Existing Rust type boundaries
+
+`cosmos-codec` already provides `PacketIdentity`, `PacketValueSet`,
+`PacketRuntimeMetadata`, `PacketRuntimeState`, `EncodedPacket`,
+`DecodedPacket`, and limits/item/processor runtime state. The server will compose
+these types rather than creating parallel wire or telemetry representations.
+
+`cosmos-transport` already provides connection state, interface configuration,
+interface lifecycle/queue behavior, interface and router traits, transport
+commands/events, protocol state, and bounded queues. The server will own
+interfaces and routers behind these boundaries; it must not make the transport
+crate depend on server or JSON API types.
+
+### Dependency boundary
+
+No implementation dependencies are added during boundary establishment.
+Concrete server dependencies will be added only after a design or test requires
+them. The dependency direction remains:
+
+- `cosmos-server` depends inward on `cosmos-model`, `cosmos-codec`, and
+  `cosmos-transport`;
+- `cosmos-replay` depends on shared packet/runtime types and file I/O only;
+- `cosmos-api` adapts typed server/replay operations and project data without
+  owning server tasks or transport implementations;
+- `cosmos-desktop`, UI, and procedure crates remain outside Phase 3 internals.
 
 Phase 0 already provides ready golden categories for:
 
