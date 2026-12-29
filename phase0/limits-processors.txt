@@ -8,3 +8,4 @@ TELEMETRY INST LIMITS_PROCESSORS BIG_ENDIAN "Limits and processor cases"
   PROCESSOR stat statistics_processor.rb TEMP 5
   PROCESSOR STAT statistics_processor.rb TEMP 10 RAW
   PROCESSOR water watermark_processor.rb PRESSURE
+  PROCESSOR audit audit_processor.rb "custom value" 7

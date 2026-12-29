@@ -84,6 +84,17 @@ end
 class Phase0DefaultLimitsResponse < Cosmos::LimitsResponse
 end
 
+class AuditProcessor < Cosmos::Processor
+  def initialize(*arguments)
+    super(:CONVERTED)
+    @arguments = arguments
+  end
+
+  def to_config
+    "PROCESSOR #{@name} audit_processor.rb #{@arguments.map { |arg| Shellwords.escape(arg) }.join(' ')}"
+  end
+end
+
 def snapshot_processors(packet)
   packet.processors.values.map do |processor|
     config = Shellwords.split(processor.to_config)

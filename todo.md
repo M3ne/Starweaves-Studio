@@ -68,7 +68,7 @@ execution, packet encoding or telemetry decoding as Phase 1 requirements.
 
 ### Model comparisons
 
-- [ ] Compare custom limits response and processor class declarations and
+- [x] Compare custom limits response and processor class declarations and
   arguments against Ruby, including replacement and quoted arguments; document
   what cannot be inferred without executing custom Ruby classes.
 - [ ] Compare custom named conversion declarations and arguments with Ruby,
