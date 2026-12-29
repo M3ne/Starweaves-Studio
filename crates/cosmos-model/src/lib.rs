@@ -3715,6 +3715,12 @@ mod tests {
                     ByteOrder::LittleEndian => "LITTLE_ENDIAN",
                 },
                 "disabled": packet.disabled,
+                "allow_short": packet.allow_short,
+                "hazardous": packet.hazardous_description.is_some(),
+                "hazardous_description": packet.hazardous_description,
+                "disable_messages": packet.disable_messages,
+                "hidden": packet.hidden,
+                "metadata": packet.metadata,
                 "length_bits": packet.length_bits,
                 "items": packet.items.iter().map(|item| json!({
                     "name": item.name,
@@ -3739,7 +3745,7 @@ mod tests {
             "../../../corpus/golden/system_meta_cases.json"
         ))
         .expect("Ruby SYSTEM META cases");
-        assert_eq!(cases.len(), 9);
+        assert_eq!(cases.len(), 10);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let source = case["source"].as_str().unwrap();
@@ -3780,7 +3786,10 @@ mod tests {
                 "wrong_offset" | "conflicting_command" => {
                     Some(("meta.txt", if name == "wrong_offset" { 3 } else { 7 }))
                 }
-                "valid_extended" | "explicit_reserved" | "override_description" => None,
+                "valid_extended"
+                | "explicit_reserved"
+                | "override_description"
+                | "override_packet_and_item" => None,
                 _ => panic!("unexpected case: {name}"),
             };
             if let Some((path, line)) = fallback_location {

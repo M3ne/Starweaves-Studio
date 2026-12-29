@@ -42,7 +42,7 @@ try {
         throw "Could not generate SYSTEM META cases"
     }
     $metaCases = $metaSnapshot | ConvertFrom-Json
-    if (@($metaCases).Count -ne 9) {
+    if (@($metaCases).Count -ne 10) {
         throw "Invalid SYSTEM META cases"
     }
     [System.IO.File]::WriteAllText(

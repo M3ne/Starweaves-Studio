@@ -29,7 +29,18 @@ cases = {
   "valid_extended" => valid + "  APPEND_ITEM EXTRA 8 UINT \"Extra\"\n",
   "explicit_reserved" => valid + "  APPEND_ITEM RECEIVED_COUNT 8 UINT \"Custom counter\"\n",
   "override_delete" => valid + "SELECT_TELEMETRY SYSTEM META\n  DELETE_ITEM CONFIG\n",
-  "override_description" => valid + "SELECT_TELEMETRY SYSTEM META\n  SELECT_ITEM CONFIG\n    DESCRIPTION \"Updated configuration\"\n"
+  "override_description" => valid + "SELECT_TELEMETRY SYSTEM META\n  SELECT_ITEM CONFIG\n    DESCRIPTION \"Updated configuration\"\n",
+  "override_packet_and_item" => valid + <<~CONFIG
+    SELECT_TELEMETRY SYSTEM META
+      ALLOW_SHORT
+      HAZARDOUS "Metadata update"
+      DISABLE_MESSAGES
+      HIDDEN
+      META SOURCE "override file"
+      SELECT_ITEM CONFIG
+        DESCRIPTION "Overridden configuration"
+        META CATEGORY "generated command"
+  CONFIG
 }
 
 def snapshot(packet)
@@ -37,6 +48,12 @@ def snapshot(packet)
     "description" => packet.description,
     "byte_order" => packet.default_endianness.to_s,
     "disabled" => packet.disabled,
+    "allow_short" => packet.short_buffer_allowed,
+    "hazardous" => packet.hazardous,
+    "hazardous_description" => packet.hazardous_description,
+    "disable_messages" => packet.messages_disabled,
+    "hidden" => packet.hidden,
+    "metadata" => packet.meta,
     "length_bits" => packet.defined_length_bits,
     "items" => packet.sorted_items.map { |item|
       {

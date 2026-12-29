@@ -228,11 +228,12 @@ diagnoses an item without a preceding group, which Ruby ignores. Reference
 cases compare cross-target membership order for explicit and automatic
 declarations, aliases and nil aliases.
 
-Nine Ruby-backed `SYSTEM META` cases compare packet fields and item layout,
-identifiers, descriptions and metadata for missing or invalid telemetry,
-conflicting commands, extensions, reserved items and overrides. The model
-does not execute Ruby's runtime metadata initialization or populate packet
-buffers.
+Ten Ruby-backed `SYSTEM META` cases compare packet fields, flags and metadata,
+item layout, identifiers, descriptions and metadata for missing or invalid
+telemetry, conflicting commands, extensions, reserved items and overrides.
+The override case verifies packet and item metadata changes propagate to the
+generated command. The model does not execute Ruby's runtime metadata
+initialization or populate packet buffers.
 
 Numeric constraint resolution supports Ruby's named integer and float
 constants and `MIN`/`MAX` for supported item widths. Integer comparisons are
