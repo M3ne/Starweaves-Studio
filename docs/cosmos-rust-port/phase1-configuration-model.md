@@ -33,7 +33,9 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   identifies its files. `TargetOrigin::Implicit` identifies implicit targets.
   When no packet files are explicitly listed, `.txt` packet definitions are
   discovered recursively and sorted, excluding partials from automatic loading.
-  Directory symlinks are not traversed. Discovered or explicitly listed XTCE
+  Directory symlinks are not traversed. File symlinks may be read as packet
+  definitions, but a directory symlink contributes no recursively discovered
+  packet files. Discovered or explicitly listed XTCE
   files are passed to the packet model loader.
 - Diagnostics identify the source path, line and column. Keyword recognition
   and selected argument counts are validated, but recognition does not mean
@@ -191,6 +193,28 @@ launcher numeric settings validate integer syntax without evaluating tool
 runtime behavior. Additional Launcher, Telemetry Extractor and Table Manager
 cases compare state-dependent and overloaded tool syntax.
 
+## Intentional compatibility differences
+
+Phase 1 retains the following explicit differences from COSMOS 4.5.2 Ruby:
+
+- Ruby ignores a `LIMITS_GROUP_ITEM` that appears before any `LIMITS_GROUP`;
+  Rust emits a source-located error. This prevents a declaration from silently
+  disappearing. The model still loads subsequent valid groups.
+- In the pinned malformed-input case, Ruby accepts an unterminated trailing
+  item-description quote. Rust emits an unterminated-quote diagnostic, points
+  to the opening quote, and creates no partial item. This favors deterministic
+  tokenization and avoids success-shaped partial models.
+- Packet discovery follows regular files and file symlinks but intentionally
+  does not recurse into directory symlinks. This avoids cycles and duplicate
+  files caused by linked directory trees. Tool configuration and target
+  discovery retain their separate traversal rules.
+- General Ruby ERB, custom Ruby class construction and conversion/processor
+  execution are intentionally unsupported. Phase 1 records declarations and
+  compares `to_config` projections where available.
+- Ruby accepts arbitrary-size integer persistence and threshold overflow to
+  infinity; Rust reports persistence outside `i128` and non-finite thresholds.
+  These range differences are covered by differential tests.
+
 ## Verification
 
 Run from the repository root:
@@ -275,8 +299,8 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Document remaining intentional diagnostic, template and discovery
-   differences.
+Phase 1 configuration, model, diagnostic, template and tool-comparison work is
+complete except for the exit-gate verification below.
 
 XTCE work is tracked separately in [TODO_XTCE.md](../../TODO_XTCE.md).
 

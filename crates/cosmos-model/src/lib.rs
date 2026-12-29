@@ -3444,6 +3444,7 @@ mod tests {
         );
         assert_eq!(groups.len(), 1);
         assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
+
         assert_eq!(
             diagnostics
                 .iter()
@@ -3451,6 +3452,64 @@ mod tests {
                 .collect::<Vec<_>>(),
             [1, 2, 4]
         );
+    }
+
+    #[test]
+    fn orphan_limits_group_item_is_an_intentional_rust_diagnostic() {
+        let mut diagnostics = Vec::new();
+        let groups = parse_limits_groups(
+            Path::new("groups.txt"),
+            "LIMITS_GROUP_ITEM INST STATUS VALUE\nLIMITS_GROUP VALID\n",
+            &mut diagnostics,
+        );
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "VALID");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("no preceding LIMITS_GROUP"));
+        assert_eq!(diagnostics[0].location.line, 1);
+        assert_eq!(diagnostics[0].location.column, 1);
+    }
+
+    #[test]
+    fn packet_discovery_does_not_recurse_through_directory_symlinks() {
+        use std::io::ErrorKind;
+
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "starweaves-symlink-discovery-{}-{nonce}",
+            std::process::id()
+        ));
+        let source = root.join("source");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(
+            source.join("packet.txt"),
+            "TELEMETRY INST TEST BIG_ENDIAN\n",
+        )
+        .unwrap();
+        let link = root.join("linked");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&source, &link);
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_dir(&source, &link);
+        if let Err(error) = linked {
+            if error.kind() == ErrorKind::PermissionDenied
+                || cfg!(windows) && error.raw_os_error() == Some(1314)
+            {
+                fs::remove_dir_all(&root).unwrap();
+                return;
+            }
+            panic!("create directory symlink: {error}");
+        }
+
+        let mut files = Vec::new();
+        let mut diagnostics = Vec::new();
+        discover_packet_files(&root, &mut files, &mut diagnostics, false);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(files, [source.join("packet.txt")]);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

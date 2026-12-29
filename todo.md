@@ -91,7 +91,7 @@ execution, packet encoding or telemetry decoding as Phase 1 requirements.
 - [x] Compare context-dependent tool syntax and arity with Ruby; implement or
   document unsupported tool semantics without imposing global rules on
   overloaded keywords.
-- [ ] Review and document known intentional differences, including orphaned
+- [x] Review and document known intentional differences, including orphaned
   limits-group items, unterminated quotes and directory symlink discovery.
 
 ### Exit gate
