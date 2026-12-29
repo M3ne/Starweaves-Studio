@@ -24,20 +24,20 @@
 
 ## 2. Implement bit and byte codec primitives
 
-- [ ] Add source-free bit-buffer helpers for exact length, offset, overflow,
+- [x] Add source-free bit-buffer helpers for exact length, offset, overflow,
   truncation, and remaining-bit checks.
-- [ ] Implement packet byte-order handling for `BIG_ENDIAN` and `LITTLE_ENDIAN`.
-- [ ] Implement item byte-order overrides independently of packet byte order.
-- [ ] Implement unsigned integer, signed integer, 32-bit float, 64-bit float,
+- [x] Implement packet byte-order handling for `BIG_ENDIAN` and `LITTLE_ENDIAN`.
+- [x] Implement item byte-order overrides independently of packet byte order.
+- [x] Implement unsigned integer, signed integer, 32-bit float, 64-bit float,
   fixed string, block, array, and derived item encoding or decoding as required
   by the model.
 - [ ] Validate command parameters before writing, including required fields,
   minimum and maximum constraints, states, overflow rules, and item widths.
 - [ ] Implement default-value, state, and symbolic parameter resolution without
   mutating the source packet model.
-- [ ] Preserve source-located errors for invalid parameter values and layout
+- [x] Preserve source-located errors for invalid parameter values and layout
   failures instead of silently truncating or padding.
-- [ ] Add focused unit tests for boundary values, mixed byte orders, arrays,
+- [x] Add focused unit tests for boundary values, mixed byte orders, arrays,
   little-endian floats, signed integers, and invalid buffer lengths.
 
 ## 3. Implement command and telemetry packet operations

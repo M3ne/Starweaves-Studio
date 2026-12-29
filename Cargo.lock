@@ -9,6 +9,10 @@ version = "0.1.0"
 [[package]]
 name = "cosmos-codec"
 version = "0.1.0"
+dependencies = [
+ "cosmos-config",
+ "cosmos-model",
+]
 
 [[package]]
 name = "cosmos-config"
