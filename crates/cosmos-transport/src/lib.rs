@@ -202,6 +202,43 @@ pub struct InterfaceStatus {
     pub last_error: Option<TransportError>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InterfaceErrorPolicy {
+    Stop,
+    Retry,
+    Disconnect,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InterfaceConfig {
+    pub name: String,
+    pub reconnect_delay: Duration,
+    pub read_timeout: Duration,
+    pub write_timeout: Duration,
+    pub reconnect_attempt_limit: u32,
+    pub receive_queue_capacity: usize,
+    pub send_queue_capacity: usize,
+    pub error_policy: InterfaceErrorPolicy,
+}
+
+impl InterfaceConfig {
+    pub fn validate(&self) -> TransportResult<()> {
+        if self.name.trim().is_empty() {
+            return Err(TransportError::new(
+                TransportErrorKind::InvalidConfiguration,
+                "interface name cannot be empty",
+            ));
+        }
+        if self.receive_queue_capacity == 0 || self.send_queue_capacity == 0 {
+            return Err(TransportError::new(
+                TransportErrorKind::InvalidConfiguration,
+                "interface queue capacities must be greater than zero",
+            ));
+        }
+        Ok(())
+    }
+}
+
 pub trait Transport {
     fn state(&self) -> ConnectionState;
     fn start(&mut self) -> TransportResult<()>;
@@ -209,6 +246,320 @@ pub trait Transport {
     fn reconnect(&mut self) -> TransportResult<()>;
     fn send(&mut self, bytes: &[u8]) -> TransportResult<()>;
     fn receive(&mut self, buffer: &mut [u8]) -> TransportResult<usize>;
+}
+
+pub trait Stream: Read + Write {
+    fn set_read_timeout(&mut self, timeout: Option<Duration>) -> TransportResult<()>;
+    fn set_write_timeout(&mut self, timeout: Option<Duration>) -> TransportResult<()>;
+}
+
+impl<T: ByteStream> Stream for T {
+    fn set_read_timeout(&mut self, timeout: Option<Duration>) -> TransportResult<()> {
+        ByteStream::set_read_timeout(self, timeout)
+    }
+
+    fn set_write_timeout(&mut self, timeout: Option<Duration>) -> TransportResult<()> {
+        ByteStream::set_write_timeout(self, timeout)
+    }
+}
+
+pub trait Interface: Transport {
+    fn name(&self) -> &str;
+    fn lifecycle_status(&self) -> InterfaceStatus;
+}
+
+pub trait Router {
+    fn add_route(&mut self, target: String);
+    fn remove_route(&mut self, target: &str);
+    fn routes(&self) -> &[String];
+    fn route_packet(&self, target: &str, bytes: &[u8]) -> TransportResult<Vec<u8>>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InterfaceCommand {
+    Start,
+    Stop,
+    Reconnect,
+    Cancel,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InterfaceEvent {
+    StateChanged(ConnectionState),
+    Received(Vec<u8>),
+    Sent(Vec<u8>),
+    Error(TransportError),
+}
+
+#[derive(Debug)]
+pub struct InterfaceLifecycle {
+    status: InterfaceStatus,
+    config: InterfaceConfig,
+    receive_queue: BoundedQueue<Vec<u8>>,
+    send_queue: BoundedQueue<Vec<u8>>,
+    cancelled: bool,
+}
+
+impl InterfaceLifecycle {
+    pub fn new(config: InterfaceConfig) -> TransportResult<Self> {
+        config.validate()?;
+        let receive_queue = BoundedQueue::new(config.receive_queue_capacity)?;
+        let send_queue = BoundedQueue::new(config.send_queue_capacity)?;
+        let status = InterfaceStatus {
+            name: config.name.clone(),
+            state: ConnectionState::Configured,
+            reconnect_attempt: 0,
+            last_error: None,
+        };
+        Ok(Self {
+            status,
+            config,
+            receive_queue,
+            send_queue,
+            cancelled: false,
+        })
+    }
+
+    pub fn status(&self) -> &InterfaceStatus {
+        &self.status
+    }
+
+    pub fn receive_queue_len(&self) -> usize {
+        self.receive_queue.len()
+    }
+
+    pub fn send_queue_len(&self) -> usize {
+        self.send_queue.len()
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled
+    }
+
+    pub fn enqueue_send(&mut self, bytes: &[u8]) -> TransportResult<()> {
+        if self.cancelled {
+            return Err(TransportError::new(
+                TransportErrorKind::Disconnected,
+                "interface lifecycle is cancelled",
+            ));
+        }
+        self.send_queue.push(bytes.to_vec())
+    }
+
+    pub fn dequeue_receive(&mut self) -> Option<Vec<u8>> {
+        self.receive_queue.pop()
+    }
+
+    pub fn handle_command(
+        &mut self,
+        command: InterfaceCommand,
+        transport: &mut dyn Transport,
+    ) -> TransportResult<Vec<InterfaceEvent>> {
+        let mut events = Vec::new();
+        match command {
+            InterfaceCommand::Start => {
+                self.cancelled = false;
+                self.status.state = ConnectionState::Starting;
+                events.push(InterfaceEvent::StateChanged(ConnectionState::Starting));
+                transport.start().inspect_err(|error| {
+                    self.status.state = ConnectionState::Failed;
+                    self.status.last_error = Some(error.clone());
+                    events.push(InterfaceEvent::Error(error.clone()));
+                })?;
+                self.status.state = transport.state();
+                events.push(InterfaceEvent::StateChanged(self.status.state));
+            }
+            InterfaceCommand::Stop => {
+                self.cancelled = true;
+                self.status.state = ConnectionState::Stopping;
+                events.push(InterfaceEvent::StateChanged(ConnectionState::Stopping));
+                transport.stop().inspect_err(|error| {
+                    self.status.state = ConnectionState::Failed;
+                    self.status.last_error = Some(error.clone());
+                    events.push(InterfaceEvent::Error(error.clone()));
+                })?;
+                self.receive_queue.clear();
+                self.send_queue.clear();
+                self.status.state = ConnectionState::Stopped;
+                events.push(InterfaceEvent::StateChanged(ConnectionState::Stopped));
+            }
+            InterfaceCommand::Reconnect => {
+                if self.cancelled {
+                    return Err(TransportError::new(
+                        TransportErrorKind::Disconnected,
+                        "cannot reconnect a cancelled interface",
+                    ));
+                }
+                self.status.state = ConnectionState::Reconnecting;
+                events.push(InterfaceEvent::StateChanged(ConnectionState::Reconnecting));
+                transport.reconnect().inspect_err(|error| {
+                    self.status.reconnect_attempt = self.status.reconnect_attempt.saturating_add(1);
+                    self.status.state = ConnectionState::Failed;
+                    self.status.last_error = Some(error.clone());
+                    events.push(InterfaceEvent::Error(error.clone()));
+                })?;
+                self.status.reconnect_attempt = self.status.reconnect_attempt.saturating_add(1);
+                if self.status.reconnect_attempt > self.config.reconnect_attempt_limit {
+                    let error = TransportError::new(
+                        TransportErrorKind::Disconnected,
+                        "interface reconnect attempt limit exceeded",
+                    );
+                    self.status.state = ConnectionState::Failed;
+                    self.status.last_error = Some(error.clone());
+                    events.push(InterfaceEvent::Error(error.clone()));
+                    return Err(error);
+                }
+                self.status.state = transport.state();
+                events.push(InterfaceEvent::StateChanged(self.status.state));
+            }
+            InterfaceCommand::Cancel => {
+                self.cancelled = true;
+                self.receive_queue.clear();
+                self.send_queue.clear();
+                let _ = transport.stop();
+                self.status.state = ConnectionState::Stopped;
+                events.push(InterfaceEvent::StateChanged(ConnectionState::Stopped));
+            }
+        }
+        Ok(events)
+    }
+
+    pub fn poll_send(
+        &mut self,
+        transport: &mut dyn Transport,
+    ) -> TransportResult<Vec<InterfaceEvent>> {
+        if self.cancelled {
+            return Ok(Vec::new());
+        }
+        let mut events = Vec::new();
+        while let Some(bytes) = self.send_queue.pop() {
+            if let Err(error) = transport.send(&bytes) {
+                self.handle_transport_error(&error);
+                events.push(InterfaceEvent::Error(error));
+                break;
+            }
+            events.push(InterfaceEvent::Sent(bytes));
+        }
+        Ok(events)
+    }
+
+    pub fn poll_receive(
+        &mut self,
+        transport: &mut dyn Transport,
+        buffer_size: usize,
+    ) -> TransportResult<Vec<InterfaceEvent>> {
+        if self.cancelled {
+            return Ok(Vec::new());
+        }
+        if buffer_size == 0 {
+            return Err(TransportError::new(
+                TransportErrorKind::InvalidConfiguration,
+                "receive buffer size must be greater than zero",
+            ));
+        }
+        let mut buffer = vec![0u8; buffer_size];
+        match transport.receive(&mut buffer) {
+            Ok(count) => {
+                buffer.truncate(count);
+                if count == 0 {
+                    return Ok(Vec::new());
+                }
+                if let Err(error) = self.receive_queue.push(buffer.clone()) {
+                    self.status.last_error = Some(error.clone());
+                    return Ok(vec![InterfaceEvent::Error(error)]);
+                }
+                Ok(vec![InterfaceEvent::Received(buffer)])
+            }
+            Err(error) => {
+                if error.kind == TransportErrorKind::Timeout {
+                    return Ok(Vec::new());
+                }
+                self.handle_transport_error(&error);
+                Ok(vec![InterfaceEvent::Error(error)])
+            }
+        }
+    }
+
+    fn handle_transport_error(&mut self, error: &TransportError) {
+        self.status.last_error = Some(error.clone());
+        match self.config.error_policy {
+            InterfaceErrorPolicy::Stop => {
+                self.cancelled = true;
+                self.status.state = ConnectionState::Stopped;
+            }
+            InterfaceErrorPolicy::Disconnect => {
+                self.status.state = ConnectionState::Disconnected;
+            }
+            InterfaceErrorPolicy::Retry => {
+                self.status.state = ConnectionState::Reconnecting;
+            }
+        }
+    }
+
+    pub fn graceful_shutdown(&mut self, transport: &mut dyn Transport) -> TransportResult<()> {
+        self.cancelled = true;
+        self.status.state = ConnectionState::Stopping;
+        transport.stop().inspect_err(|error| {
+            self.status.state = ConnectionState::Failed;
+            self.status.last_error = Some(error.clone());
+        })?;
+        self.receive_queue.clear();
+        self.send_queue.clear();
+        self.status.state = ConnectionState::Stopped;
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+pub struct BoundedQueue<T> {
+    entries: VecDeque<T>,
+    capacity: usize,
+}
+
+impl<T> BoundedQueue<T> {
+    pub fn new(capacity: usize) -> TransportResult<Self> {
+        if capacity == 0 {
+            return Err(TransportError::new(
+                TransportErrorKind::InvalidConfiguration,
+                "queue capacity must be greater than zero",
+            ));
+        }
+        Ok(Self {
+            entries: VecDeque::with_capacity(capacity),
+            capacity,
+        })
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.entries.len() >= self.capacity
+    }
+
+    pub fn push(&mut self, value: T) -> TransportResult<()> {
+        if self.is_full() {
+            return Err(TransportError::new(
+                TransportErrorKind::InvalidConfiguration,
+                "bounded queue is full",
+            ));
+        }
+        self.entries.push_back(value);
+        Ok(())
+    }
+
+    pub fn pop(&mut self) -> Option<T> {
+        self.entries.pop_front()
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
 }
 
 pub struct TcpClientTransport {
@@ -998,6 +1349,19 @@ impl ProtocolChain {
 mod tests {
     use super::*;
 
+    fn interface_config() -> InterfaceConfig {
+        InterfaceConfig {
+            name: "TEST_INT".to_string(),
+            reconnect_delay: Duration::from_millis(10),
+            read_timeout: Duration::from_millis(10),
+            write_timeout: Duration::from_millis(10),
+            reconnect_attempt_limit: 3,
+            receive_queue_capacity: 4,
+            send_queue_capacity: 4,
+            error_policy: InterfaceErrorPolicy::Retry,
+        }
+    }
+
     #[test]
     fn in_memory_stream_round_trip_and_lifecycle() {
         let mut stream = InMemoryStream::new();
@@ -1082,5 +1446,68 @@ mod tests {
         let protocol = IgnorePacketProtocol::new("INST", "ADCS");
         assert!(protocol.matches("inst", "adcs"));
         assert!(!protocol.matches("INST", "HEALTH_STATUS"));
+    }
+
+    #[test]
+    fn interface_lifecycle_start_receive_send_and_stop() {
+        let mut stream = InMemoryStream::new();
+        stream.push_inbound(b"packet");
+        let mut lifecycle = InterfaceLifecycle::new(interface_config()).unwrap();
+        lifecycle
+            .handle_command(InterfaceCommand::Start, &mut stream)
+            .unwrap();
+        let receive_events = lifecycle.poll_receive(&mut stream, 6).unwrap();
+        assert!(receive_events
+            .iter()
+            .any(|event| matches!(event, InterfaceEvent::Received(bytes) if bytes == b"packet")));
+        lifecycle.enqueue_send(b"command").unwrap();
+        let send_events = lifecycle.poll_send(&mut stream).unwrap();
+        assert!(send_events
+            .iter()
+            .any(|event| matches!(event, InterfaceEvent::Sent(bytes) if bytes == b"command")));
+        lifecycle
+            .handle_command(InterfaceCommand::Stop, &mut stream)
+            .unwrap();
+        assert_eq!(lifecycle.status().state, ConnectionState::Stopped);
+    }
+
+    #[test]
+    fn interface_lifecycle_bounded_queue_and_cancellation() {
+        let mut lifecycle = InterfaceLifecycle::new(interface_config()).unwrap();
+        lifecycle.enqueue_send(b"1").unwrap();
+        lifecycle.enqueue_send(b"2").unwrap();
+        lifecycle.enqueue_send(b"3").unwrap();
+        lifecycle.enqueue_send(b"4").unwrap();
+        assert_eq!(
+            lifecycle.enqueue_send(b"5").unwrap_err().kind,
+            TransportErrorKind::InvalidConfiguration
+        );
+        lifecycle
+            .handle_command(InterfaceCommand::Cancel, &mut InMemoryStream::new())
+            .unwrap();
+        assert!(lifecycle.is_cancelled());
+        assert_eq!(lifecycle.send_queue_len(), 0);
+        assert!(lifecycle.enqueue_send(b"blocked").is_err());
+    }
+
+    #[test]
+    fn interface_lifecycle_rejects_invalid_configuration() {
+        let mut config = interface_config();
+        config.receive_queue_capacity = 0;
+        assert_eq!(
+            InterfaceLifecycle::new(config).unwrap_err().kind,
+            TransportErrorKind::InvalidConfiguration
+        );
+    }
+
+    #[test]
+    fn protocol_residue_does_not_cross_packet_boundary() {
+        let mut protocol = FixedLengthProtocol::new(4, ProtocolDirection::Read).unwrap();
+        assert_eq!(protocol.read(b"abc").unwrap(), Vec::<Vec<u8>>::new());
+        assert_eq!(
+            protocol.read(b"defghi").unwrap(),
+            vec![b"abcd".to_vec(), b"efgh".to_vec()]
+        );
+        assert_eq!(protocol.read(b"ij").unwrap(), Vec::<Vec<u8>>::new());
     }
 }

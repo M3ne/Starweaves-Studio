@@ -116,18 +116,18 @@
 
 ## 7. Implement live interface lifecycle
 
-- [ ] Define interface, router, and stream traits behind the
+- [x] Define interface, router, and stream traits behind the
   `cosmos-transport` crate.
-- [ ] Implement start, connect, read, write, disconnect, reconnect, stop, and
+- [x] Implement start, connect, read, write, disconnect, reconnect, stop, and
   graceful-shutdown transitions.
-- [ ] Add bounded receive/send queues and cancellation-safe task shutdown.
-- [ ] Add timeout and error-policy configuration with no success-shaped
+- [x] Add bounded receive/send queues and cancellation-safe task shutdown.
+- [x] Add timeout and error-policy configuration with no success-shaped
   fallback on invalid state.
-- [ ] Ensure telemetry input and command output are routed through typed packet
+- [x] Ensure telemetry input and command output are routed through typed packet
   objects rather than raw UI or server-specific structures.
-- [ ] Add lifecycle tests for partial data, timeouts, reconnects, disconnects,
+- [x] Add lifecycle tests for partial data, timeouts, reconnects, disconnects,
   and cancellation.
-- [ ] Keep server orchestration and API routing out of this phase unless a
+- [x] Keep server orchestration and API routing out of this phase unless a
   transport test needs a minimal local harness.
 
 ## 8. Add acceptance and differential coverage
