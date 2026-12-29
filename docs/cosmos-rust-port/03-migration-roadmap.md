@@ -57,6 +57,9 @@ that is not explicitly documented.
 
 **Goal:** Replace the command/telemetry server core.
 
+**Status:** Planned. Implementation is deferred until the Phase 3 planning
+document and exit-gate checklist are complete.
+
 - Implement server orchestration and typed state.
 - Port routers, background tasks, packet logging, limits events, and replay.
 - Preserve server API names and response shapes.

@@ -41,6 +41,7 @@ implementation.
 6. [Phase 0 baseline](phase0-baseline.md)
 7. [Phase 1 configuration and model status](phase1-configuration-model.md)
 8. [Phase 2 codec and live transport status](phase2-codec-live-transport.md)
+9. [Phase 3 server, logs, and replay status](phase3-server-logs-replay.md)
 
 ## Guiding decisions
 
