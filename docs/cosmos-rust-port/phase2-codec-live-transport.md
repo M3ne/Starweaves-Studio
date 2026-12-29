@@ -31,9 +31,11 @@ transitions already exist. Command/telemetry operations and transport
 implementations are partially implemented: command golden cases, a demo
 telemetry decode case, polynomial/segmented conversions, Unix named conversions,
 limits transitions, statistics/watermark processors, limits groups, counters,
-and stale-state diagnostics pass. Custom Ruby execution and transport remain
-open; custom limits responses, processors, and named conversions are diagnosed
-rather than executed in the Rust core.
+and stale-state diagnostics pass. Transport traits, TCP/UDP backends, in-memory
+streams, fixed/length/terminated/CRC/override/ignore protocols, and protocol
+chains have implementation and unit coverage. Custom Ruby execution, serial
+hardware backends, source-located interface loading, and live lifecycle orchestration
+remain open.
 
 ## Phase 1 packet-model review
 

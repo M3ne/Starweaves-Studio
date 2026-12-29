@@ -96,20 +96,20 @@
 
 ## 6. Implement transport and protocol abstractions
 
-- [ ] Add transport traits for TCP/IP, UDP, serial, and in-memory/stream
+- [x] Add transport traits for TCP/IP, UDP, serial, and in-memory/stream
   interfaces with typed lifecycle and I/O operations.
-- [ ] Define connection states, start, stop, reconnect, send, receive, timeout,
+- [x] Define connection states, start, stop, reconnect, send, receive, timeout,
   and shutdown behavior.
-- [ ] Implement fixed-length and length-based protocol framing.
-- [ ] Implement terminated protocol framing and line or delimiter edge cases.
-- [ ] Implement CRC and checksum framing for the supported fixture subset.
-- [ ] Implement override and ignore protocol behavior needed by the demo
+- [x] Implement fixed-length and length-based protocol framing.
+- [x] Implement terminated protocol framing and line or delimiter edge cases.
+- [x] Implement CRC and checksum framing for the supported fixture subset.
+- [x] Implement override and ignore protocol behavior needed by the demo
   interfaces.
-- [ ] Compose protocol wrappers in a deterministic order and retain protocol
+- [x] Compose protocol wrappers in a deterministic order and retain protocol
   state across partial reads and writes.
-- [ ] Preserve packet boundaries and avoid silent truncation, dropped bytes, or
+- [x] Preserve packet boundaries and avoid silent truncation, dropped bytes, or
   blocking cleanup.
-- [ ] Add unit and integration tests using in-memory transports before adding
+- [x] Add unit and integration tests using in-memory transports before adding
   OS-specific TCP, UDP, or serial backends.
 - [ ] Add source-located interface and protocol diagnostics where configuration
   can provide a source location.
