@@ -38,6 +38,13 @@ implementation crates are currently placeholders:
 - `cosmos-procedures` remains separate and is not a Phase 3 implementation
   dependency.
 - `cosmos-desktop` remains separate and is not required for server gate testing.
+- `cosmos-server` now provides `ServerCoordinator`, explicit server states,
+  typed interface ownership, command routing, telemetry runtime update, router
+  state, bounded server events, stale packet state, limits and processor
+  evaluation hooks, polling, restart, cancellation, and graceful shutdown.
+  Focused crate tests cover queue overflow, lifecycle transitions, missing
+  project/model failures, routing, stale state, interface send overflow,
+  receive polling, restart, and shutdown.
 
 ## Established implementation boundary
 

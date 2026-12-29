@@ -27,21 +27,21 @@
 
 ## 2. Implement server state and orchestration
 
-- [ ] Implement a server coordinator with explicit starting, running, stopping,
+- [x] Implement a server coordinator with explicit starting, running, stopping,
   restarting, disconnected, failed, and stopped states.
-- [ ] Compose the Phase 1 project model, Phase 2 codec, and Phase 2 transport
+- [x] Compose the Phase 1 project model, Phase 2 codec, and Phase 2 transport
   interfaces into typed runtime state.
-- [ ] Implement command routing from typed command requests through interface
+- [x] Implement command routing from typed command requests through interface
   output and router targets.
-- [ ] Implement telemetry routing from interface input through decoding,
+- [x] Implement telemetry routing from interface input through decoding,
   conversions, counters, limits, stale state, and typed subscriptions.
-- [ ] Implement interface lifecycle ownership and propagate source-located
+- [x] Implement interface lifecycle ownership and propagate source-located
   interface, framing, timeout, reconnect, and shutdown diagnostics.
-- [ ] Implement background server tasks with bounded channels and defined
+- [x] Implement background server tasks with bounded channels and defined
   backpressure, cancellation, disconnect, and restart behavior.
-- [ ] Preserve packet counts and received timestamps while avoiding duplicate
+- [x] Preserve packet counts and received timestamps while avoiding duplicate
   packet delivery or lost subscriptions.
-- [ ] Add lifecycle tests for partial reads, send failures, interface
+- [x] Add lifecycle tests for partial reads, send failures, interface
   reconnects, task cancellation, queue saturation, restart, and graceful
   shutdown.
 

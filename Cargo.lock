@@ -44,6 +44,12 @@ version = "0.1.0"
 [[package]]
 name = "cosmos-server"
 version = "0.1.0"
+dependencies = [
+ "cosmos-codec",
+ "cosmos-config",
+ "cosmos-model",
+ "cosmos-transport",
+]
 
 [[package]]
 name = "cosmos-transport"

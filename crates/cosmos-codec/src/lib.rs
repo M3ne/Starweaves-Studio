@@ -463,7 +463,7 @@ pub enum PacketValue {
     Array(Vec<PacketValue>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PacketIdentity {
     pub target: String,
     pub packet: String,
