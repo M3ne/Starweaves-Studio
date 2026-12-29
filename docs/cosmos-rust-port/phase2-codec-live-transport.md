@@ -20,16 +20,18 @@ Phase 2 does not implement server orchestration, JSON API routing, packet logs,
 replay persistence, procedures, or the desktop workbench. Those remain Phase 3,
 Phase 4, and Phase 5 work.
 
-**Current status:** Phase 2 planning is complete and bit/byte codec primitive
-and command/telemetry operation implementation has started.
+**Current status:** Phase 2 planning is complete. Bit/byte primitives,
+command/telemetry operations, and supported conversion evaluation are
+implemented.
 The Phase 1 model and configuration crates are implemented, while
 `cosmos-codec` now contains bit-buffer primitives and unit coverage, while
 `cosmos-transport` currently remains a crate boundary.
 The compatibility artifacts for command bytes, decoded telemetry, and limits
 transitions already exist. Command/telemetry operations and transport
-implementations are partially implemented: command golden cases and a demo
-telemetry decode case pass, with conversions, limits, and transport work still
-open.
+implementations are partially implemented: command golden cases, a demo
+telemetry decode case, polynomial/segmented conversions, Unix named conversions,
+and conversion-boundary diagnostics pass. Custom Ruby execution, limits runtime,
+processor runtime, and transport remain open.
 
 ## Phase 1 packet-model review
 

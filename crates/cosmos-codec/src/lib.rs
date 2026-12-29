@@ -917,21 +917,83 @@ pub fn encode_command(
         };
 
         for conversion in &item.conversions {
-            if let ConversionDefinition::PolynomialWrite { coefficients, .. } = conversion {
-                let converted = match &value {
-                    PacketValue::Float(value) => {
-                        PacketValue::Float(apply_polynomial_write(coefficients, *value))
-                    }
-                    PacketValue::Integer(value) => PacketValue::Integer(
-                        apply_polynomial_write(coefficients, *value as f64).round() as i128,
-                    ),
-                    PacketValue::Unsigned(value) => PacketValue::Unsigned(
-                        apply_polynomial_write(coefficients, *value as f64).round() as u128,
-                    ),
-                    _ => value.clone(),
-                };
-                value = converted;
+            match conversion {
+                ConversionDefinition::PolynomialWrite { coefficients, .. } => {
+                    let converted = match &value {
+                        PacketValue::Float(value) => {
+                            let result = apply_polynomial_write(coefficients, *value);
+                            if !result.is_finite() {
+                                return diagnostic_result(
+                                    CodecError::new(
+                                        CodecErrorKind::InvalidValue,
+                                        "polynomial write conversion produced a non-finite value",
+                                    ),
+                                    item.location.clone(),
+                                );
+                            }
+                            PacketValue::Float(result)
+                        }
+                        PacketValue::Integer(value) => PacketValue::Integer(
+                            apply_polynomial_write(coefficients, *value as f64).round() as i128,
+                        ),
+                        PacketValue::Unsigned(value) => PacketValue::Unsigned(
+                            apply_polynomial_write(coefficients, *value as f64).round() as u128,
+                        ),
+                        _ => value.clone(),
+                    };
+                    value = converted;
+                }
+                ConversionDefinition::SegmentedWrite { arguments, .. } => {
+                    let numeric = match &value {
+                        PacketValue::Float(value) => *value,
+                        PacketValue::Integer(value) => *value as f64,
+                        PacketValue::Unsigned(value) => *value as f64,
+                        _ => {
+                            return diagnostic_result(
+                                CodecError::new(
+                                    CodecErrorKind::InvalidValue,
+                                    "segmented write conversion requires numeric input",
+                                ),
+                                item.location.clone(),
+                            )
+                        }
+                    };
+                    let result = match evaluate_segmented(arguments, numeric) {
+                        Ok(result) => result,
+                        Err(error) => return diagnostic_result(error, item.location.clone()),
+                    };
+                    value = PacketValue::Float(result);
+                }
+                ConversionDefinition::NamedWrite { name, .. } => {
+                    return diagnostic_result(
+                        CodecError::new(
+                            CodecErrorKind::UnsupportedDataType,
+                            format!(
+                                "named write conversion '{}' requires the Ruby compatibility bridge",
+                                named_conversion_basename(name)
+                            ),
+                        ),
+                        item.location.clone(),
+                    );
+                }
+                ConversionDefinition::PolynomialRead { .. }
+                | ConversionDefinition::NamedRead { .. }
+                | ConversionDefinition::SegmentedRead { .. } => {}
             }
+        }
+
+        if item
+            .generic_conversions
+            .iter()
+            .any(|block| block.kind.eq_ignore_ascii_case("GENERIC_WRITE_CONVERSION"))
+        {
+            return diagnostic_result(
+                CodecError::new(
+                    CodecErrorKind::UnsupportedDataType,
+                    "generic write conversion requires the Ruby compatibility bridge",
+                ),
+                item.location.clone(),
+            );
         }
 
         if let Err(error) = encode_item(&mut buffer, item, packet.byte_order, &value) {
@@ -986,6 +1048,184 @@ fn apply_polynomial_read(coefficients: &[f64], value: f64) -> f64 {
         .fold(0.0, |result, coefficient| result * value + coefficient)
 }
 
+pub fn evaluate_polynomial_read(coefficients: &[f64], value: f64) -> CodecResult<f64> {
+    if coefficients.is_empty() {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "polynomial conversion requires coefficients",
+        ));
+    }
+    if !coefficients
+        .iter()
+        .all(|coefficient| coefficient.is_finite())
+        || !value.is_finite()
+    {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "polynomial conversion contains a non-finite value",
+        ));
+    }
+    let result = apply_polynomial_read(coefficients, value);
+    if !result.is_finite() {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "polynomial conversion produced a non-finite value",
+        ));
+    }
+    Ok(result)
+}
+
+pub fn evaluate_polynomial_write(coefficients: &[f64], value: f64) -> CodecResult<f64> {
+    evaluate_polynomial_read(coefficients, value)
+}
+
+pub fn evaluate_segmented_conversion(arguments: &[String], value: f64) -> CodecResult<f64> {
+    if !value.is_finite() {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "segmented conversion input is non-finite",
+        ));
+    }
+    evaluate_segmented(arguments, value)
+}
+
+fn evaluate_segmented(arguments: &[String], value: f64) -> CodecResult<f64> {
+    if arguments.len() % 3 != 0 {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "segmented conversion requires lower-bound/coefficient/coefficient triplets",
+        ));
+    }
+
+    let mut selected: Option<(f64, f64, f64)> = None;
+    for segment in arguments.chunks_exact(3) {
+        let lower = segment[0].parse::<f64>().map_err(|_| {
+            CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "segmented conversion lower bound is invalid",
+            )
+        })?;
+        let coefficient_0 = segment[1].parse::<f64>().map_err(|_| {
+            CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "segmented conversion coefficient is invalid",
+            )
+        })?;
+        let coefficient_1 = segment[2].parse::<f64>().map_err(|_| {
+            CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "segmented conversion coefficient is invalid",
+            )
+        })?;
+        if !lower.is_finite() || !coefficient_0.is_finite() || !coefficient_1.is_finite() {
+            return Err(CodecError::new(
+                CodecErrorKind::InvalidValue,
+                "segmented conversion contains a non-finite value",
+            ));
+        }
+        if value >= lower
+            && selected
+                .as_ref()
+                .map_or(true, |(selected_lower, _, _)| lower > *selected_lower)
+        {
+            selected = Some((lower, coefficient_0, coefficient_1));
+        }
+    }
+
+    let (_, coefficient_0, coefficient_1) = selected.ok_or_else(|| {
+        CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "no segmented conversion interval contains the input",
+        )
+    })?;
+    let result = coefficient_0 + coefficient_1 * value;
+    if !result.is_finite() {
+        return Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "segmented conversion produced a non-finite value",
+        ));
+    }
+    Ok(result)
+}
+
+fn numeric_context_value(raw: &HashMap<String, PacketValue>, name: &str) -> CodecResult<f64> {
+    match raw.get(&name.to_ascii_uppercase()) {
+        Some(PacketValue::Unsigned(value)) => Ok(*value as f64),
+        Some(PacketValue::Integer(value)) => Ok(*value as f64),
+        Some(PacketValue::Float(value)) => Ok(*value),
+        Some(_) => Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "named conversion argument is not numeric",
+        )),
+        None => Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "named conversion argument is missing",
+        )),
+    }
+}
+
+fn named_conversion_basename(name: &str) -> &str {
+    name.rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(name)
+        .strip_suffix(".rb")
+        .unwrap_or(name)
+}
+
+fn apply_named_read(
+    name: &str,
+    arguments: &[String],
+    raw: &HashMap<String, PacketValue>,
+) -> CodecResult<Option<PacketValue>> {
+    match named_conversion_basename(name) {
+        "unix_time_seconds_conversion" => {
+            if arguments.len() != 2 {
+                return Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "Unix seconds conversion requires seconds and microseconds arguments",
+                ));
+            }
+            let seconds = numeric_context_value(raw, &arguments[0])?;
+            let microseconds = numeric_context_value(raw, &arguments[1])?;
+            let result = seconds + microseconds / 1_000_000.0;
+            if !result.is_finite() {
+                return Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "Unix seconds conversion produced a non-finite value",
+                ));
+            }
+            Ok(Some(PacketValue::Float(result)))
+        }
+        "unix_time_formatted_conversion" => {
+            if arguments.len() != 2 {
+                return Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "Unix formatted conversion requires seconds and microseconds arguments",
+                ));
+            }
+            let seconds = numeric_context_value(raw, &arguments[0])?;
+            let microseconds = numeric_context_value(raw, &arguments[1])?;
+            let result = seconds + microseconds / 1_000_000.0;
+            Ok(Some(PacketValue::String(
+                format_unix_seconds(result).into_bytes(),
+            )))
+        }
+        "PacketTimeSecondsConversion"
+        | "PacketTimeFormattedConversion"
+        | "ReceivedTimeSecondsConversion"
+        | "ReceivedTimeFormattedConversion"
+        | "ReceivedCountConversion" => Ok(None),
+        "processor_conversion" => Err(CodecError::new(
+            CodecErrorKind::UnsupportedDataType,
+            "processor conversion requires processor runtime state",
+        )),
+        _ => Err(CodecError::new(
+            CodecErrorKind::UnsupportedDataType,
+            "custom named read conversion requires the Ruby compatibility bridge",
+        )),
+    }
+}
+
 fn raw_packet_value(_item: &ItemDefinition, bits: &ItemBits) -> PacketValue {
     match bits {
         ItemBits::Unsigned(value) => PacketValue::Unsigned(*value),
@@ -996,15 +1236,29 @@ fn raw_packet_value(_item: &ItemDefinition, bits: &ItemBits) -> PacketValue {
     }
 }
 
-fn convert_telemetry_value(item: &ItemDefinition, raw: &PacketValue) -> CodecResult<PacketValue> {
+fn convert_telemetry_value(
+    item: &ItemDefinition,
+    raw: &PacketValue,
+    packet_raw: &HashMap<String, PacketValue>,
+) -> CodecResult<PacketValue> {
     let mut converted = raw.clone();
+    if item
+        .generic_conversions
+        .iter()
+        .any(|block| block.kind.eq_ignore_ascii_case("GENERIC_READ_CONVERSION"))
+    {
+        return Err(CodecError::new(
+            CodecErrorKind::UnsupportedDataType,
+            "generic read conversion requires the Ruby compatibility bridge",
+        ));
+    }
     for conversion in &item.conversions {
         match conversion {
             ConversionDefinition::PolynomialRead { coefficients, .. } => {
                 let value = match converted {
                     PacketValue::Unsigned(value) => value as f64,
                     PacketValue::Integer(value) => value as f64,
-                    PacketValue::Float(_) => continue,
+                    PacketValue::Float(value) => value,
                     _ => {
                         return Err(CodecError::new(
                             CodecErrorKind::InvalidValue,
@@ -1012,11 +1266,37 @@ fn convert_telemetry_value(item: &ItemDefinition, raw: &PacketValue) -> CodecRes
                         ))
                     }
                 };
-                converted = PacketValue::Float(apply_polynomial_read(coefficients, value));
+                let result = apply_polynomial_read(coefficients, value);
+                if !result.is_finite() {
+                    return Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "polynomial conversion produced a non-finite value",
+                    ));
+                }
+                converted = PacketValue::Float(result);
             }
-            ConversionDefinition::NamedRead { .. }
-            | ConversionDefinition::SegmentedRead { .. }
-            | ConversionDefinition::PolynomialWrite { .. }
+            ConversionDefinition::SegmentedRead { arguments, .. } => {
+                let value = match converted {
+                    PacketValue::Unsigned(value) => value as f64,
+                    PacketValue::Integer(value) => value as f64,
+                    PacketValue::Float(value) => value,
+                    _ => {
+                        return Err(CodecError::new(
+                            CodecErrorKind::InvalidValue,
+                            "segmented conversion requires numeric raw input",
+                        ))
+                    }
+                };
+                converted = PacketValue::Float(evaluate_segmented(arguments, value)?);
+            }
+            ConversionDefinition::NamedRead {
+                name, arguments, ..
+            } => {
+                if let Some(value) = apply_named_read(name, arguments, packet_raw)? {
+                    converted = value;
+                }
+            }
+            ConversionDefinition::PolynomialWrite { .. }
             | ConversionDefinition::NamedWrite { .. }
             | ConversionDefinition::SegmentedWrite { .. } => {}
         }
@@ -1204,7 +1484,7 @@ pub fn decode_telemetry(
             Ok(value) => value,
             Err(error) => return diagnostic_result(error, item.location.clone()),
         };
-        let converted_value = match convert_telemetry_value(item, &raw_value) {
+        let converted_value = match convert_telemetry_value(item, &raw_value, &raw) {
             Ok(value) => value,
             Err(error) => return diagnostic_result(error, item.location.clone()),
         };
@@ -1540,6 +1820,78 @@ mod tests {
             decoded.values.converted.get("TEMP1STDDEV"),
             Some(&PacketValue::Float(0.0))
         );
+    }
+
+    #[test]
+    fn evaluates_supported_polynomial_conversions() {
+        assert_eq!(
+            evaluate_polynomial_read(&[-100.0, 0.00305], 49152.0).unwrap(),
+            49.9136
+        );
+        assert_eq!(evaluate_polynomial_write(&[0.0, 2.0], 5.0).unwrap(), 10.0);
+    }
+
+    #[test]
+    fn evaluates_segmented_conversion_segments() {
+        let arguments = vec![
+            "0".to_string(),
+            "1".to_string(),
+            "2".to_string(),
+            "100".to_string(),
+            "3".to_string(),
+            "4".to_string(),
+        ];
+        assert_eq!(
+            evaluate_segmented_conversion(&arguments, 50.0).unwrap(),
+            101.0
+        );
+        assert_eq!(
+            evaluate_segmented_conversion(&arguments, 100.0).unwrap(),
+            403.0
+        );
+    }
+
+    #[test]
+    fn rejects_non_finite_and_malformed_segmented_conversions() {
+        assert_eq!(
+            evaluate_polynomial_read(&[f64::INFINITY], 1.0)
+                .unwrap_err()
+                .kind,
+            CodecErrorKind::InvalidValue
+        );
+        assert_eq!(
+            evaluate_segmented_conversion(&["0".to_string(), "1".to_string()], 1.0)
+                .unwrap_err()
+                .kind,
+            CodecErrorKind::InvalidValue
+        );
+    }
+
+    #[test]
+    fn evaluates_named_unix_time_conversions() {
+        let raw = HashMap::from([
+            ("TIMESEC".to_string(), PacketValue::Unsigned(1704067200)),
+            ("TIMEUS".to_string(), PacketValue::Unsigned(123456)),
+        ]);
+        let seconds = apply_named_read(
+            "unix_time_seconds_conversion.rb",
+            &["TIMESEC".to_string(), "TIMEUS".to_string()],
+            &raw,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(matches!(seconds, PacketValue::Float(value)
+            if (value - 1704067200.123456).abs() < 1e-6));
+
+        let formatted = apply_named_read(
+            "unix_time_formatted_conversion.rb",
+            &["TIMESEC".to_string(), "TIMEUS".to_string()],
+            &raw,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(matches!(formatted, PacketValue::String(ref value)
+            if String::from_utf8_lossy(value).starts_with("2024/01/01")));
     }
 
     fn hex_decode(text: &str) -> Vec<u8> {

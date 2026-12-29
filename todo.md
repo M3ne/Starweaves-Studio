@@ -59,21 +59,21 @@
 
 ## 4. Port conversion behavior
 
-- [ ] Implement polynomial read and write conversion evaluation using the model's
+- [x] Implement polynomial read and write conversion evaluation using the model's
   coefficients.
-- [ ] Implement segmented read and write conversion evaluation for supported
+- [x] Implement segmented read and write conversion evaluation for supported
   segment forms.
-- [ ] Implement built-in named conversions represented by the Phase 1 model,
+- [x] Implement built-in named conversions represented by the Phase 1 model,
   including only behavior that can be reproduced deterministically in Rust.
-- [ ] Implement generic and custom named conversion execution boundaries
+- [x] Implement generic and custom named conversion execution boundaries
   explicitly; do not execute arbitrary Ruby strings or fabricate class state.
-- [ ] Apply conversion overrides consistently to command writes and telemetry
+- [x] Apply conversion overrides consistently to command writes and telemetry
   reads.
-- [ ] Reuse existing model locations and source statements when conversion
+- [x] Reuse existing model locations and source statements when conversion
   execution fails.
-- [ ] Add boundary and malformed-conversion tests, including coefficients,
+- [x] Add boundary and malformed-conversion tests, including coefficients,
   segment gaps, overflow, and non-finite values.
-- [ ] Compare supported conversion results against Ruby golden/model fixtures.
+- [x] Compare supported conversion results against Ruby golden/model fixtures.
 
 ## 5. Port packet processors, limits, and counters
 
