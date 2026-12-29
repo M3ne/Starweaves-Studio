@@ -185,6 +185,10 @@ original source. Named arguments are compared with Ruby's `to_config` output,
 not arbitrary custom constructor state. Conversion execution is not tested.
 Generic read and write conversion overrides are also compared with Ruby, both
 within one packet file and when the override is loaded from another file.
+Custom named read and write conversions are compared through Ruby's `to_config`
+output for quoted arguments and replacements, including overrides in combined
+and separate files. Rust retains class names and arguments but does not
+instantiate or execute conversion classes.
 
 The same snapshots compare item limits sets, threshold values, and the final
 enabled and persistence settings, as well as processor names, classes, and
@@ -193,6 +197,9 @@ disabled and green limits, and processor replacement. Processor arguments are
 compared with Ruby's `to_config` output, including projected defaults for the
 fixture's statistics and watermark processors. Limits and processors are not
 executed by the Rust model.
+Custom limits-response and processor class declarations are compared through
+Ruby's `to_config` output, including replacement and quoted arguments. Rust
+retains class names and arguments but does not instantiate custom Ruby classes.
 
 Additional Ruby-backed cases cover threshold ordering, missing default sets,
 conflicting states, command limits and selected persistence formats. Persistence

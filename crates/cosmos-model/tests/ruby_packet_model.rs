@@ -657,7 +657,7 @@ fn conversion_cases_match_ruby_snapshot() {
         let cases = golden["conversion_cases"]
             .as_array()
             .expect("conversion cases");
-        assert_eq!(cases.len(), 5);
+        assert_eq!(cases.len(), 6);
         assert_eq!(cases.len(), items.len());
         for expected in cases {
             let name = expected["name"].as_str().expect("case name");

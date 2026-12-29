@@ -117,11 +117,13 @@ try {
     )
     $conversionOverrideSnapshot = docker run --rm --entrypoint ruby $image /phase0/conversion-overrides.rb
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not generate generic conversion override reference"
+        throw "Could not generate conversion override reference"
     }
     $conversionOverride = $conversionOverrideSnapshot | ConvertFrom-Json
-    if (-not $conversionOverride.source -or -not $conversionOverride.read -or -not $conversionOverride.write) {
-        throw "Invalid generic conversion override reference"
+    if (-not $conversionOverride.source -or -not $conversionOverride.read -or -not $conversionOverride.write -or
+        $conversionOverride.custom_read.class -ne "Phase0CustomConversion" -or
+        $conversionOverride.custom_write.class -ne "Phase0CustomConversion") {
+        throw "Invalid conversion override reference"
     }
     [System.IO.File]::WriteAllText(
         (Join-Path $goldenOutput "conversion_overrides.json"),

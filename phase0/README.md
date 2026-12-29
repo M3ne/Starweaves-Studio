@@ -27,9 +27,12 @@ The script also generates `packet_model_demo.jsonl` and
 `packet_model_install.jsonl` from the pinned Ruby models. The Rust acceptance
 test compares the fields recorded in those snapshots.
 The snapshots include effective conversion metadata and the separate
-`phase0/conversions.txt` cases for segmented, generic and replacement behavior.
+`phase0/conversions.txt` cases for segmented, generic, custom named and
+replacement behavior, including read/write conversions and quoted arguments.
 Generic source is compared after Ruby parser normalization; Rust retains the
 unmodified source. Named conversion arguments use Ruby's `to_config` output.
+The `phase0/conversion-overrides.rb` reference compares generic and custom named
+read/write overrides in combined and separate files.
 The `phase0/limits-processors.txt` cases compare limits set replacement,
 enabled state, persistence, threshold values and processor replacement and
 arguments, without executing limits or processors.

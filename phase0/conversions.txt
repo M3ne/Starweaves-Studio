@@ -4,6 +4,7 @@ TELEMETRY INST CONVERSIONS BIG_ENDIAN "Conversion cases"
     POLY_WRITE_CONVERSION 2 3
   APPEND_ITEM NAMED 16 UINT "Named"
     READ_CONVERSION unix_time_seconds_conversion.rb TIMESEC TIMEUS
+    WRITE_CONVERSION phase0_custom_conversion.rb "write value" 7
   APPEND_ITEM SEGMENTED 16 UINT "Segmented"
     SEG_POLY_READ_CONVERSION 0 1 2
     SEG_POLY_READ_CONVERSION 100 3 4
@@ -27,3 +28,6 @@ TELEMETRY INST CONVERSIONS BIG_ENDIAN "Conversion cases"
         1
     GENERIC_READ_CONVERSION_END
     READ_CONVERSION unix_time_seconds_conversion.rb TIMESEC TIMEUS
+  APPEND_ITEM CUSTOM 16 UINT "Custom named conversion"
+    READ_CONVERSION phase0_custom_conversion.rb "read value" 3
+    WRITE_CONVERSION phase0_custom_conversion.rb RAW

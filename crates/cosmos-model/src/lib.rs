@@ -4452,6 +4452,65 @@ mod tests {
                 );
                 assert!(block.end_location.is_some());
             }
+            let custom = parsed.packets[0]
+                .items
+                .iter()
+                .find(|item| item.name == "CUSTOM")
+                .expect("custom conversion item");
+            for (conversion, expected) in [
+                (
+                    custom
+                        .conversions
+                        .iter()
+                        .find(|conversion| matches!(
+                            conversion,
+                            ConversionDefinition::NamedRead { arguments, .. }
+                                if serde_json::json!(arguments) == reference["custom_read"]["arguments"]
+                        ))
+                        .expect("named read override"),
+                    &reference["custom_read"],
+                ),
+                (
+                    custom
+                        .conversions
+                        .iter()
+                        .find(|conversion| matches!(
+                            conversion,
+                            ConversionDefinition::NamedWrite { arguments, .. }
+                                if serde_json::json!(arguments) == reference["custom_write"]["arguments"]
+                        ))
+                        .expect("named write override"),
+                    &reference["custom_write"],
+                ),
+            ] {
+                let (name, arguments, location) = match conversion {
+                    ConversionDefinition::NamedRead {
+                        name,
+                        arguments,
+                        location,
+                    }
+                    | ConversionDefinition::NamedWrite {
+                        name,
+                        arguments,
+                        location,
+                    } => (name, arguments, location),
+                    _ => panic!("expected named conversion"),
+                };
+                assert_eq!(name, "phase0_custom_conversion.rb");
+                assert_eq!(
+                    serde_json::json!(arguments),
+                    expected["arguments"],
+                    "{conversion:?}"
+                );
+                assert_eq!(
+                    location.path,
+                    Path::new(if separate_files {
+                        "override.txt"
+                    } else {
+                        "combined.txt"
+                    })
+                );
+            }
             let invalid = "SELECT_TELEMETRY INST STATUS\n  GENERIC_READ_CONVERSION_START UINT 8\n    value\n  GENERIC_READ_CONVERSION_END\n";
             let parsed = parse_packet_file("invalid-override.txt", invalid);
             let error = parsed

@@ -95,6 +95,17 @@ class AuditProcessor < Cosmos::Processor
   end
 end
 
+class Phase0CustomConversion < Cosmos::Conversion
+  def initialize(*arguments)
+    super()
+    @arguments = arguments
+  end
+
+  def to_config(read_or_write)
+    "#{read_or_write}_CONVERSION phase0_custom_conversion.rb #{@arguments.map { |arg| Shellwords.escape(arg) }.join(' ')}"
+  end
+end
+
 def snapshot_processors(packet)
   packet.processors.values.map do |processor|
     config = Shellwords.split(processor.to_config)
