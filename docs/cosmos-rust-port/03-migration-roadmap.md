@@ -39,7 +39,9 @@ compatibility remains explicitly deferred to a future work session.
 
 **Goal:** Reproduce command/telemetry wire behavior.
 
-**Status:** Planned; implementation has not started.
+**Status:** Complete for the fixture-backed codec and live-transport subset.
+Custom Ruby execution, unimplemented hardware serial backends, dynamic XTCE
+runtime layouts, packet logs, replay, and server APIs remain outside this gate.
 
 - Implement packet encoding and telemetry decoding.
 - Port conversions, processors, limits, and counters.

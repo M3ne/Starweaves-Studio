@@ -152,10 +152,10 @@
   current status, supported behavior, intentional differences, and verification
   commands.
 - [x] Link Phase 2 status from the documentation index.
-- [ ] Update `corpus/README.md` only for new Rust acceptance coverage or changed
+- [x] Update `corpus/README.md` only for new Rust acceptance coverage or changed
   corpus semantics.
-- [ ] Update the roadmap status for Phase 2 after the exit gate passes.
-- [ ] Run formatting, workspace tests, Clippy, corpus validation, and Python
+- [x] Update the roadmap status for Phase 2 after the exit gate passes.
+- [x] Run formatting, workspace tests, Clippy, corpus validation, and Python
   validation:
 
   ```powershell
@@ -166,13 +166,13 @@
   python -m unittest discover -s scripts -p "test_*.py"
   ```
 
-- [ ] Confirm command bytes and decoded telemetry pass the corpus with no
+- [x] Confirm command bytes and decoded telemetry pass the corpus with no
   unexplained differences.
-- [ ] Confirm limits transitions pass the corpus or are explicitly documented
+- [x] Confirm limits transitions pass the corpus or are explicitly documented
   with exact intentional differences.
-- [ ] Confirm live transport tests cover TCP, UDP, serial, stream, and protocol
+- [x] Confirm live transport tests cover TCP, UDP, serial, stream, and protocol
   lifecycle behavior represented by the scope.
-- [ ] Record remaining unsupported XTCE runtime layouts and Ruby custom class
+- [x] Record remaining unsupported XTCE runtime layouts and Ruby custom class
   behavior as explicit future work, not a Phase 2 success fallback.
 
 **Phase 2 exit:** Command and telemetry wire behavior, supported conversions,

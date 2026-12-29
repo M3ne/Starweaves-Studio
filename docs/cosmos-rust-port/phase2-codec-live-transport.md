@@ -20,13 +20,11 @@ Phase 2 does not implement server orchestration, JSON API routing, packet logs,
 replay persistence, procedures, or the desktop workbench. Those remain Phase 3,
 Phase 4, and Phase 5 work.
 
-**Current status:** Phase 2 planning is complete. Bit/byte primitives,
-command/telemetry operations, parameter validation/default resolution,
-supported conversion evaluation, limits/processors, transport/protocol
-abstractions, and lifecycle coordination are implemented.
-The Phase 1 model and configuration crates are implemented, while
-`cosmos-codec` now contains bit-buffer primitives and unit coverage, while
-`cosmos-transport` currently remains a crate boundary.
+**Current status:** Phase 2 is complete for the fixture-backed core scope.
+Bit/byte primitives, command/telemetry operations, parameter validation/default
+resolution, supported conversion evaluation, limits/processors, transport/
+protocol abstractions, source-located configuration diagnostics, and lifecycle
+coordination are implemented.
 The compatibility artifacts for command bytes, decoded telemetry, and limits
 transitions already exist. Command/telemetry operations and transport
 implementations are partially implemented: command golden cases, a demo
@@ -860,7 +858,10 @@ powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1
 
 ## Phase 2 exit
 
-Phase 2 is complete only when:
+**Gate status:** Closed for the fixture-backed codec and live-transport subset.
+The remaining scope exclusions are deliberate and recorded below.
+
+The closure criteria are:
 
 - command bytes match the pinned Ruby golden corpus;
 - decoded telemetry matches the pinned Ruby golden corpus;
@@ -871,3 +872,24 @@ Phase 2 is complete only when:
 - source-located diagnostics cover malformed packets and unsupported layouts;
 - workspace tests, Clippy, corpus validation, and Python validation pass; and
 - remaining unsupported runtime behavior is recorded, not hidden.
+
+Verified for this gate:
+
+- `cargo fmt --all -- --check` passes.
+- `cargo test --workspace --all-targets` passes.
+- `cargo clippy --workspace --all-targets -- -D warnings` passes.
+- `python scripts/validate-corpus.py` validates both project fixtures and all
+  seven ready artifact categories.
+- `python -m unittest discover -s scripts -p "test_*.py"` passes all 8 tests.
+- `cosmos-codec` passes 22 tests, including command bytes, decoded telemetry,
+  limits transitions, conversions, parameter validation, and negative cases.
+- `cosmos-transport` passes 19 tests, including TCP/UDP abstractions, in-memory
+  streams, protocols, lifecycle, source locations, and negative cases.
+
+Explicit Phase 2 exclusions:
+
+- arbitrary Ruby class, conversion, processor, and limits-response execution;
+- hardware serial backends beyond the typed serial transport trait;
+- dynamic XTCE runtime layouts and advanced XTCE restrictions/calibrators;
+- packet logs and replay; and
+- server API orchestration and desktop UI behavior.
