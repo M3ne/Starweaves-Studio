@@ -68,7 +68,7 @@ try {
         throw "Could not generate configuration diagnostic cases"
     }
     $configurationDiagnosticCases = $configurationDiagnosticSnapshot | ConvertFrom-Json
-    if (@($configurationDiagnosticCases).Count -ne 14) {
+    if (@($configurationDiagnosticCases).Count -ne 25) {
         throw "Invalid configuration diagnostic cases"
     }
     [System.IO.File]::WriteAllText(

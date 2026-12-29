@@ -4409,7 +4409,7 @@ mod tests {
             "../../../corpus/golden/configuration_diagnostics.json"
         ))
         .expect("Ruby configuration diagnostic cases");
-        assert_eq!(cases.len(), 14);
+        assert_eq!(cases.len(), 25);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let context = case["context"].as_str().unwrap();
@@ -4461,9 +4461,15 @@ mod tests {
                     fs::write(&path, source).unwrap();
                     path
                 }
-                "tool" => {
+                context if context.ends_with("_tool") => {
                     fs::write(root.join("system").join("system.txt"), "").unwrap();
-                    let path = root.join("tools").join("launcher").join("launcher.txt");
+                    let (directory, filename) = match context {
+                        "launcher_tool" => ("launcher", "launcher.txt"),
+                        "extractor_tool" => ("tlm_extractor", "extractor.txt"),
+                        "table_tool" => ("table_manager", "table.txt"),
+                        _ => panic!("unexpected tool context: {context}"),
+                    };
+                    let path = root.join("tools").join(directory).join(filename);
                     fs::create_dir_all(path.parent().unwrap()).unwrap();
                     fs::write(&path, source).unwrap();
                     path
@@ -4498,13 +4504,34 @@ mod tests {
                     "tool_missing_title" => "invalid parameters for 'TITLE'",
                     "tool_invalid_columns" => "'NUM_COLUMNS' requires an integer argument",
                     "tool_invalid_font_size" => "'TOOL_FONT' requires an integer argument",
+                    "launcher_tool_multitool_arity" | "launcher_tool_unbalanced_parameters" => {
+                        "invalid parameters for 'TOOL'"
+                    }
+                    "launcher_tool_capture_without_predecessor" => {
+                        "DONT_CAPTURE_IO must follow a TOOL"
+                    }
+                    "extractor_item_short" => "invalid parameters for 'ITEM'",
+                    "extractor_item_invalid_type" => "unsupported ITEM value type",
+                    "table_item_keyword" => "unknown tool keyword 'ITEM'",
+                    "table_one_dimensional_extra" | "table_two_dimensional_short" => {
+                        "invalid parameters for 'TABLE'"
+                    }
                     _ => panic!("unexpected Ruby error: {name}"),
                 };
                 assert!(
                     diagnostic.message.contains(message),
                     "{name}: {diagnostic:?}"
                 );
-                assert_eq!(diagnostic.location.column, 1, "{name}");
+                let source_line = source.lines().nth(expected_line as usize - 1).unwrap();
+                assert_eq!(
+                    diagnostic.location.column,
+                    source_line
+                        .chars()
+                        .take_while(|character| character.is_whitespace())
+                        .count()
+                        + 1,
+                    "{name}"
+                );
             }
             fs::remove_dir_all(&root).unwrap();
         }

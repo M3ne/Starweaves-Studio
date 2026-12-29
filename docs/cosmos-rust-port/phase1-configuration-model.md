@@ -40,6 +40,12 @@ validation rule, or diagnostic, and general Ruby ERB is not supported.
   every tool's semantics or context-dependent arity are implemented. Unsupported
   ERB in configuration statements and Ruby-like lines outside conversion blocks
   are diagnosed rather than silently discarded.
+  Tool validation is context-aware for the overloaded syntax compared with
+  Ruby: Launcher `TOOL`, `DONT_CAPTURE_IO` and `LABEL`; Telemetry Extractor
+  `ITEM`; and Table Manager `TABLE`/`ITEM`. Other tool parser semantics,
+  including interface `PROTOCOL` and screen-widget argument validation, remain
+  syntax-retaining rather than globally arity-checked. This avoids applying one
+  rule to the same keyword in unrelated tools.
 
 ### `cosmos-model`
 
@@ -178,11 +184,12 @@ Ruby supplies an XML parser error line for the malformed XML case but not for
 the missing-reference cases.
 Diagnostic messages, arbitrary ERB behavior, and every malformed declaration
 are not yet compared.
-Fourteen Ruby-backed configuration cases now compare malformed values and
+Twenty-five Ruby-backed configuration cases now compare malformed values and
 unknown keywords across system, target, launcher tool and packet contexts.
 Ruby integer syntax is used for ports without imposing a `u16` range;
 launcher numeric settings validate integer syntax without evaluating tool
-runtime behavior.
+runtime behavior. Additional Launcher, Telemetry Extractor and Table Manager
+cases compare state-dependent and overloaded tool syntax.
 
 ## Verification
 
@@ -268,9 +275,7 @@ dependency.
 
 ## Remaining work before the Phase 1 gate
 
-1. Compare context-dependent tool syntax and arity with Ruby without applying
-   global rules to overloaded keywords.
-2. Document remaining intentional diagnostic, template and discovery
+1. Document remaining intentional diagnostic, template and discovery
    differences.
 
 XTCE work is tracked separately in [TODO_XTCE.md](../../TODO_XTCE.md).

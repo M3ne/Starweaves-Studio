@@ -88,7 +88,7 @@ execution, packet encoding or telemetry decoding as Phase 1 requirements.
 - [x] Inventory template constructs used by existing projects; implement the
   required subset or explicitly document unsupported constructs and verify
   their source-located diagnostics. General Ruby ERB is not currently supported.
-- [ ] Compare context-dependent tool syntax and arity with Ruby; implement or
+- [x] Compare context-dependent tool syntax and arity with Ruby; implement or
   document unsupported tool semantics without imposing global rules on
   overloaded keywords.
 - [ ] Review and document known intentional differences, including orphaned

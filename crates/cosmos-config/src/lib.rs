@@ -1043,13 +1043,21 @@ fn parse_tool(
     document: ConfigDocument,
 ) -> (ToolConfig, Vec<Diagnostic>) {
     let mut diagnostics = Vec::new();
+    let mut in_multitool = false;
+    let mut previous_was_tool = false;
     for statement in &document.statements {
-        if !is_known_tool_keyword(&statement.keyword) {
+        if !is_known_tool_keyword(&statement.keyword)
+            || (name == "table_manager" && statement.keyword == "ITEM")
+        {
             diagnostics.push(error(
                 format!("unknown tool keyword '{}'", statement.keyword),
                 statement.location.clone(),
             ));
-        } else if let Some((minimum, maximum)) = tool_keyword_arity(&statement.keyword) {
+        } else if let Some(message) =
+            contextual_tool_error(name, statement, in_multitool, previous_was_tool)
+        {
+            diagnostics.push(error(message, statement.location.clone()));
+        } else if let Some((minimum, maximum)) = tool_keyword_arity(name, &statement.keyword) {
             if !arity(statement, minimum, maximum) {
                 diagnostics.push(error(
                     format!("invalid parameters for '{}'", statement.keyword),
@@ -1057,6 +1065,12 @@ fn parse_tool(
                 ));
             }
         }
+        match statement.keyword.as_str() {
+            "MULTITOOL_START" if name == "launcher" => in_multitool = true,
+            "MULTITOOL_END" if name == "launcher" => in_multitool = false,
+            _ => {}
+        }
+        previous_was_tool = name == "launcher" && statement.keyword == "TOOL";
         let invalid_integer = match statement.keyword.as_str() {
             "NUM_COLUMNS" => statement.arguments.first(),
             "TOOL_FONT" | "LABEL_FONT" => statement.arguments.get(1),
@@ -1083,7 +1097,79 @@ fn parse_tool(
     )
 }
 
-fn tool_keyword_arity(keyword: &str) -> Option<(usize, Option<usize>)> {
+fn contextual_tool_error(
+    tool: &str,
+    statement: &ConfigStatement,
+    in_multitool: bool,
+    previous_was_tool: bool,
+) -> Option<String> {
+    let count = statement.arguments.len();
+    match (tool, statement.keyword.as_str()) {
+        ("launcher", "TOOL") => {
+            let valid = if in_multitool {
+                count == 1
+            } else {
+                count >= 2 && (count <= 3 || count % 2 == 1)
+            };
+            (!valid).then(|| "invalid parameters for 'TOOL'".to_string())
+        }
+        ("launcher", "DONT_CAPTURE_IO") if !previous_was_tool => {
+            Some("DONT_CAPTURE_IO must follow a TOOL".to_string())
+        }
+        ("tlm_extractor", "ITEM") => match statement.arguments.get(3).map(String::as_str) {
+            Some(value)
+                if !matches!(
+                    value.to_ascii_uppercase().as_str(),
+                    "RAW" | "CONVERTED" | "FORMATTED" | "WITH_UNITS"
+                ) =>
+            {
+                Some(format!("unsupported ITEM value type '{value}'"))
+            }
+            _ if !(3..=6).contains(&count) => Some("invalid parameters for 'ITEM'".to_string()),
+            _ => None,
+        },
+        ("table_manager", "TABLE") => {
+            let endianness_first = statement.arguments.get(1).is_some_and(|value| {
+                value.eq_ignore_ascii_case("BIG_ENDIAN")
+                    || value.eq_ignore_ascii_case("LITTLE_ENDIAN")
+            });
+            let legacy_endianness = statement.arguments.get(3).is_some_and(|value| {
+                value.eq_ignore_ascii_case("BIG_ENDIAN")
+                    || value.eq_ignore_ascii_case("LITTLE_ENDIAN")
+            });
+            let valid = match (
+                endianness_first,
+                legacy_endianness,
+                statement.arguments.get(2).map(String::as_str),
+            ) {
+                (true, _, Some(value)) if value.eq_ignore_ascii_case("ONE_DIMENSIONAL") => {
+                    (3..=4).contains(&count)
+                }
+                (true, _, Some(value)) if value.eq_ignore_ascii_case("TWO_DIMENSIONAL") => {
+                    (4..=5).contains(&count)
+                }
+                (false, true, Some(value))
+                    if value.eq_ignore_ascii_case("ONE_DIMENSIONAL")
+                        || value.eq_ignore_ascii_case("TWO_DIMENSIONAL") =>
+                {
+                    (4..=5).contains(&count)
+                }
+                _ => false,
+            };
+            (!valid).then(|| "invalid parameters for 'TABLE'".to_string())
+        }
+        _ => None,
+    }
+}
+
+fn tool_keyword_arity(tool: &str, keyword: &str) -> Option<(usize, Option<usize>)> {
+    let contextual = match (tool, keyword) {
+        ("launcher", "LABEL") => Some((1, Some(1))),
+        _ => None,
+    };
+    if contextual.is_some() {
+        return contextual;
+    }
     let rule = match keyword {
         "AUTO_INTERFACE_TARGETS"
         | "DISABLE_DISCONNECT"
@@ -1158,9 +1244,7 @@ fn tool_keyword_arity(keyword: &str) -> Option<(usize, Option<usize>)> {
         | "Y_VALUE_TYPE"
         | "ZOOM" => (1, Some(1)),
         "AVG" | "MAX" | "MIN" | "STDDEV" | "TEXT" => (2, Some(2)),
-        "COMMAND" | "PACKET" => (2, Some(2)),
-        "LABEL"
-        | "LINE_DELAY"
+        "LINE_DELAY"
         | "NUM_COLUMNS"
         | "PAGE"
         | "PDF_BOTTOM_MARGIN"
@@ -1185,7 +1269,6 @@ fn tool_keyword_arity(keyword: &str) -> Option<(usize, Option<usize>)> {
         "BOUNDS" => (6, Some(6)),
         "LABEL_FONT" | "TOOL_FONT" => (2, Some(2)),
         "PDF_COVER" | "PDF_FOOTER" | "PDF_HEADER" => (2, Some(2)),
-        "ITEM" => (3, Some(6)),
         "CENTER" | "POSITION" => (3, Some(3)),
         "ORIENTATION" => (4, Some(4)),
         "ROTATION_X" | "ROTATION_Y" | "ROTATION_Z" => (1, Some(1)),
@@ -1555,6 +1638,16 @@ mod tests {
         assert_eq!(document.statements[1].quoted_arguments, [false, false]);
         assert_eq!(document.statements[0].location.line, 1);
         assert_eq!(document.statements[1].location.column, 1);
+    }
+
+    #[test]
+    fn validates_launcher_multitool_state() {
+        let document = parse_document(
+            "launcher.txt",
+            "MULTITOOL_START Group\n  TOOL command\n  DONT_CAPTURE_IO\nMULTITOOL_END\n",
+        );
+        let (_, diagnostics) = parse_tool("launcher", None, Path::new("launcher.txt"), document);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
     #[test]
