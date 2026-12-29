@@ -21,8 +21,9 @@ replay persistence, procedures, or the desktop workbench. Those remain Phase 3,
 Phase 4, and Phase 5 work.
 
 **Current status:** Phase 2 planning is complete. Bit/byte primitives,
-command/telemetry operations, and supported conversion evaluation are
-implemented.
+command/telemetry operations, parameter validation/default resolution,
+supported conversion evaluation, limits/processors, transport/protocol
+abstractions, and lifecycle coordination are implemented.
 The Phase 1 model and configuration crates are implemented, while
 `cosmos-codec` now contains bit-buffer primitives and unit coverage, while
 `cosmos-transport` currently remains a crate boundary.

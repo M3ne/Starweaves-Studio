@@ -2,8 +2,8 @@
 
 use cosmos_config::{Diagnostic, DiagnosticSeverity, SourceLocation};
 use cosmos_model::{
-    ByteOrder, ConversionDefinition, DataType, ItemDefinition, PacketDefinition, PacketKind,
-    ProjectModel,
+    resolve_numeric_constraint, ByteOrder, ConversionDefinition, DataType, ItemDefinition,
+    NumericConstraint, PacketDefinition, PacketKind, ProjectModel,
 };
 use std::collections::HashMap;
 
@@ -1214,6 +1214,229 @@ fn resolve_parameter_value(
     })
 }
 
+fn resolved_numeric_value(value: &PacketValue) -> CodecResult<f64> {
+    match value {
+        PacketValue::Unsigned(value) => {
+            if *value > f64::MAX as u128 {
+                Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "integer value exceeds floating-point validation range",
+                ))
+            } else {
+                Ok(*value as f64)
+            }
+        }
+        PacketValue::Integer(value) => Ok(*value as f64),
+        PacketValue::Float(value) => {
+            if !value.is_finite() {
+                Err(CodecError::new(
+                    CodecErrorKind::InvalidValue,
+                    "non-finite floating-point value",
+                ))
+            } else {
+                Ok(*value)
+            }
+        }
+        _ => Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "value is not numeric",
+        )),
+    }
+}
+
+fn validate_numeric_constraints(item: &ItemDefinition, value: &PacketValue) -> CodecResult<()> {
+    let minimum = item
+        .constraints
+        .minimum
+        .as_deref()
+        .map(|text| resolve_numeric_constraint(text, item.data_type, item.bit_size))
+        .transpose()
+        .map_err(|message| CodecError::new(CodecErrorKind::InvalidValue, message))?;
+    let maximum = item
+        .constraints
+        .maximum
+        .as_deref()
+        .map(|text| resolve_numeric_constraint(text, item.data_type, item.bit_size))
+        .transpose()
+        .map_err(|message| CodecError::new(CodecErrorKind::InvalidValue, message))?;
+
+    match (item.data_type, value) {
+        (DataType::Uint, PacketValue::Unsigned(value)) => {
+            if let Some(NumericConstraint::Integer(minimum)) = minimum {
+                if (*value as i128) < minimum {
+                    return Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "command parameter is below its minimum",
+                    ));
+                }
+            }
+            if let Some(NumericConstraint::Integer(maximum)) = maximum {
+                if *value > maximum as u128 {
+                    return Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "command parameter exceeds its maximum",
+                    ));
+                }
+            }
+        }
+        (DataType::Int, PacketValue::Integer(value)) => {
+            if let Some(NumericConstraint::Integer(minimum)) = minimum {
+                if *value < minimum {
+                    return Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "command parameter is below its minimum",
+                    ));
+                }
+            }
+            if let Some(NumericConstraint::Integer(maximum)) = maximum {
+                if *value > maximum {
+                    return Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "command parameter exceeds its maximum",
+                    ));
+                }
+            }
+        }
+        (DataType::Float, _) => {
+            let value = resolved_numeric_value(value)?;
+            if let Some(NumericConstraint::Float(minimum)) = minimum {
+                if value < minimum {
+                    return Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "command parameter is below its minimum",
+                    ));
+                }
+            }
+            if let Some(NumericConstraint::Float(maximum)) = maximum {
+                if value > maximum {
+                    return Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "command parameter exceeds its maximum",
+                    ));
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn validate_state_value(item: &ItemDefinition, value: &PacketValue) -> CodecResult<()> {
+    if item.states.is_empty() {
+        return Ok(());
+    }
+    let input = match value {
+        PacketValue::Unsigned(value) => value.to_string(),
+        PacketValue::Integer(value) => value.to_string(),
+        PacketValue::String(value) => String::from_utf8_lossy(value).into_owned(),
+        _ => return Ok(()),
+    };
+    if item.states.iter().any(|state| {
+        state.name.eq_ignore_ascii_case(&input) || state.value.eq_ignore_ascii_case(&input)
+    }) {
+        Ok(())
+    } else {
+        Err(CodecError::new(
+            CodecErrorKind::InvalidValue,
+            "command parameter is not a known item state",
+        ))
+    }
+}
+
+fn apply_integer_overflow(item: &ItemDefinition, value: PacketValue) -> CodecResult<PacketValue> {
+    match (item.data_type, value) {
+        (DataType::Uint, PacketValue::Unsigned(value)) => {
+            let mode = item.overflow.as_deref().unwrap_or("ERROR");
+            let available = if item.bit_size >= 128 {
+                u128::MAX
+            } else {
+                (1u128 << item.bit_size) - 1
+            };
+            if value <= available {
+                Ok(PacketValue::Unsigned(value))
+            } else {
+                match mode {
+                    "TRUNCATE" => Ok(PacketValue::Unsigned(value & available)),
+                    "SATURATE" => Ok(PacketValue::Unsigned(available)),
+                    "ERROR" | "ERROR_ALLOW_HEX" => Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "unsigned command parameter exceeds item width",
+                    )),
+                    _ => Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "unsupported overflow mode",
+                    )),
+                }
+            }
+        }
+        (DataType::Int, PacketValue::Integer(value)) => {
+            let mode = item.overflow.as_deref().unwrap_or("ERROR");
+            if item.bit_size == 0 || item.bit_size > 128 {
+                return Err(CodecError::new(
+                    CodecErrorKind::InvalidWidth,
+                    "signed item width is unsupported",
+                ));
+            }
+            let minimum = if item.bit_size == 128 {
+                i128::MIN
+            } else {
+                i128::MIN >> (128 - item.bit_size)
+            };
+            let maximum = if item.bit_size == 128 {
+                i128::MAX
+            } else {
+                i128::MAX >> (128 - item.bit_size)
+            };
+            if value >= minimum && value <= maximum {
+                Ok(PacketValue::Integer(value))
+            } else {
+                match mode {
+                    "TRUNCATE" => {
+                        let mask = if item.bit_size == 128 {
+                            u128::MAX
+                        } else {
+                            (1u128 << item.bit_size) - 1
+                        };
+                        let raw = (value as u128) & mask;
+                        let truncated = if item.bit_size == 128 {
+                            raw as i128
+                        } else if raw & (1u128 << (item.bit_size - 1)) != 0 {
+                            (raw | (!0u128 << item.bit_size)) as i128
+                        } else {
+                            raw as i128
+                        };
+                        Ok(PacketValue::Integer(truncated))
+                    }
+                    "SATURATE" => Ok(PacketValue::Integer(if value < minimum {
+                        minimum
+                    } else {
+                        maximum
+                    })),
+                    "ERROR" | "ERROR_ALLOW_HEX" => Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "signed command parameter exceeds item width",
+                    )),
+                    _ => Err(CodecError::new(
+                        CodecErrorKind::InvalidValue,
+                        "unsupported overflow mode",
+                    )),
+                }
+            }
+        }
+        (_, value) => Ok(value),
+    }
+}
+
+pub fn resolve_command_parameter(
+    item: &ItemDefinition,
+    input: Option<&PacketValue>,
+) -> CodecResult<PacketValue> {
+    let resolved = resolve_parameter_value(item, input)?;
+    validate_state_value(item, &resolved)?;
+    validate_numeric_constraints(item, &resolved)?;
+    apply_integer_overflow(item, resolved)
+}
+
 fn apply_polynomial_write(coefficients: &[f64], value: f64) -> f64 {
     coefficients
         .iter()
@@ -1324,7 +1547,11 @@ pub fn encode_command(
             buffer.set_position(item.bit_offset as usize).ok();
             let item_order = item.byte_order.unwrap_or(packet.byte_order);
             for value in values {
-                let result = match (item.data_type, value) {
+                let value = match apply_integer_overflow(item, value.clone()) {
+                    Ok(value) => value,
+                    Err(error) => return diagnostic_result(error, item.location.clone()),
+                };
+                let result = match (item.data_type, &value) {
                     (DataType::Uint, PacketValue::Unsigned(value)) => {
                         buffer.write_uint(*value, item.bit_size, item_order)
                     }
@@ -1359,7 +1586,7 @@ pub fn encode_command(
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(&item.name))
             .map(|(_, value)| value);
-        let mut value = match resolve_parameter_value(item, parameter) {
+        let mut value = match resolve_command_parameter(item, parameter) {
             Ok(value) => value,
             Err(error) if item.required => return diagnostic_result(error, item.location.clone()),
             Err(_) => continue,
@@ -2426,6 +2653,101 @@ mod tests {
         );
         assert_eq!(runtime.received_count, 1);
         assert_eq!(runtime.packet_count, 1);
+    }
+
+    #[test]
+    fn resolves_command_states_defaults_and_constraints() {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/fixtures/cosmos-4.5.2");
+        let loaded = cosmos_model::load_project_model(fixtures.join("demo"));
+        let project = loaded.project.expect("demo project should load");
+        let packet = project
+            .packets
+            .iter()
+            .find(|packet| packet.target == "INST" && packet.name == "COLLECT")
+            .expect("COLLECT packet");
+        let type_item = packet
+            .items
+            .iter()
+            .find(|item| item.name == "TYPE")
+            .unwrap();
+
+        assert_eq!(
+            resolve_command_parameter(type_item, Some(&PacketValue::String(b"NORMAL".to_vec())))
+                .unwrap(),
+            PacketValue::Unsigned(0)
+        );
+        assert_eq!(
+            resolve_command_parameter(type_item, Some(&PacketValue::String(b"SPECIAL".to_vec())))
+                .unwrap(),
+            PacketValue::Unsigned(1)
+        );
+        assert_eq!(
+            resolve_command_parameter(type_item, None).unwrap(),
+            PacketValue::Unsigned(0)
+        );
+        assert!(resolve_command_parameter(
+            type_item,
+            Some(&PacketValue::String(b"UNKNOWN".to_vec()))
+        )
+        .is_err());
+
+        let duration = packet
+            .items
+            .iter()
+            .find(|item| item.name == "DURATION")
+            .unwrap();
+        assert!(resolve_command_parameter(duration, Some(&PacketValue::Float(11.0))).is_err());
+        assert_eq!(
+            resolve_command_parameter(duration, None).unwrap(),
+            PacketValue::Float(1.0)
+        );
+    }
+
+    #[test]
+    fn applies_signed_and_unsigned_overflow_modes() {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/fixtures/cosmos-4.5.2");
+        let loaded = cosmos_model::load_project_model(fixtures.join("demo"));
+        let project = loaded.project.expect("demo project should load");
+        let packet = project
+            .packets
+            .iter()
+            .find(|packet| packet.target == "INST" && packet.name == "COLLECT")
+            .expect("COLLECT packet");
+        let opcode = packet
+            .items
+            .iter()
+            .find(|item| item.name == "OPCODE")
+            .unwrap();
+
+        let mut truncate = opcode.clone();
+        truncate.overflow = Some("TRUNCATE".to_string());
+        assert_eq!(
+            apply_integer_overflow(&truncate, PacketValue::Unsigned(0x123)).unwrap(),
+            PacketValue::Unsigned(0x23)
+        );
+
+        let mut saturate = opcode.clone();
+        saturate.overflow = Some("SATURATE".to_string());
+        assert_eq!(
+            apply_integer_overflow(&saturate, PacketValue::Unsigned(0x123)).unwrap(),
+            PacketValue::Unsigned(0xff)
+        );
+
+        let mut signed = opcode.clone();
+        signed.data_type = DataType::Int;
+        signed.overflow = Some("SATURATE".to_string());
+        assert_eq!(
+            apply_integer_overflow(&signed, PacketValue::Integer(200)).unwrap(),
+            PacketValue::Integer(127)
+        );
+
+        signed.overflow = Some("TRUNCATE".to_string());
+        assert_eq!(
+            apply_integer_overflow(&signed, PacketValue::Integer(-129)).unwrap(),
+            PacketValue::Integer(127)
+        );
     }
 
     #[test]

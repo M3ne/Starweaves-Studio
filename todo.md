@@ -31,9 +31,9 @@
 - [x] Implement unsigned integer, signed integer, 32-bit float, 64-bit float,
   fixed string, block, array, and derived item encoding or decoding as required
   by the model.
-- [ ] Validate command parameters before writing, including required fields,
+- [x] Validate command parameters before writing, including required fields,
   minimum and maximum constraints, states, overflow rules, and item widths.
-- [ ] Implement default-value, state, and symbolic parameter resolution without
+- [x] Implement default-value, state, and symbolic parameter resolution without
   mutating the source packet model.
 - [x] Preserve source-located errors for invalid parameter values and layout
   failures instead of silently truncating or padding.
