@@ -67,6 +67,17 @@ captures limits groups spanning multiple packet files.
 `golden/xtce_basic.json` records Ruby's model for `phase0/xtce-basic.xtce`;
 Rust currently reports that XTCE is unsupported.
 
+## Phase 2 Rust acceptance coverage
+
+The `cosmos-codec` crate contains Rust golden adapters for command bytes,
+demo telemetry decoding, limits transitions, polynomial/segmented conversions,
+and named Unix-time conversions. These tests load the Phase 1 project model
+and compare fixture behavior without re-parsing packet configuration.
+
+The `cosmos-transport` crate contains in-memory lifecycle, partial framing,
+CRC, override, ignore, timeout, queue, reconnect, and cancellation tests.
+Packet-log and replay artifacts remain Phase 3 acceptance work.
+
 Run `powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1` from Windows
 PowerShell to rebuild the Docker baseline, regenerate every artifact, and
 refresh the source inventory.

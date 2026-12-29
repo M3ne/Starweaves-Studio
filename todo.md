@@ -132,18 +132,18 @@
 
 ## 8. Add acceptance and differential coverage
 
-- [ ] Add corpus adapters or test helpers that load the Phase 1 project model
+- [x] Add corpus adapters or test helpers that load the Phase 1 project model
   and execute Phase 2 codec operations.
-- [ ] Verify command bytes, decoded telemetry, limits transitions, and supported
+- [x] Verify command bytes, decoded telemetry, limits transitions, and supported
   conversion cases against Ruby golden files.
-- [ ] Add negative tests for malformed packets, unsupported layouts, invalid
+- [x] Add negative tests for malformed packets, unsupported layouts, invalid
   values, I/O failures, protocol residue, and queue cancellation.
-- [ ] Use the existing differential harness for selected Ruby/Rust command
+- [x] Use the existing differential harness for selected Ruby/Rust command
   templates and fixtures.
-- [ ] Keep packet-log and replay acceptance deferred to the Phase 3 exit gate
+- [x] Keep packet-log and replay acceptance deferred to the Phase 3 exit gate
   unless implementation work can be clearly isolated and already required by
   Phase 2 tests.
-- [ ] Reproduce baseline references with `phase0/run.ps1` after golden fixtures
+- [x] Reproduce baseline references with `phase0/run.ps1` after golden fixtures
   or expected model data change.
 
 ## 9. Document and close the Phase 2 gate

@@ -2344,6 +2344,28 @@ mod tests {
     }
 
     #[test]
+    fn rejects_truncated_and_unknown_telemetry_packets() {
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/fixtures/cosmos-4.5.2");
+        let loaded = cosmos_model::load_project_model(fixtures.join("demo"));
+        let project = loaded.project.expect("demo project should load");
+        let packet = project
+            .packets
+            .iter()
+            .find(|packet| packet.target == "INST" && packet.name == "HEALTH_STATUS")
+            .expect("health packet");
+        let truncated = decode_telemetry(packet, &[0u8; 16], &DecodeTelemetryRequest::default());
+        assert!(truncated.value.is_none());
+        assert_eq!(
+            truncated.diagnostics[0].severity,
+            cosmos_config::DiagnosticSeverity::Error
+        );
+        let unknown = encode_command_from_project(&project, "INST", "UNKNOWN", &HashMap::new());
+        assert!(unknown.value.is_none());
+        assert!(unknown.diagnostics[0].message.contains("unknown packet"));
+    }
+
+    #[test]
     fn reproduces_limits_transition_golden_states() {
         let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../corpus/fixtures/cosmos-4.5.2");

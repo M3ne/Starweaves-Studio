@@ -1510,4 +1510,80 @@ mod tests {
         );
         assert_eq!(protocol.read(b"ij").unwrap(), Vec::<Vec<u8>>::new());
     }
+
+    #[test]
+    fn rejects_malformed_fixed_length_configuration() {
+        assert_eq!(
+            FixedLengthProtocol::new(0, ProtocolDirection::Read)
+                .unwrap_err()
+                .kind,
+            TransportErrorKind::InvalidConfiguration
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_length_configuration_and_negative_size() {
+        assert_eq!(
+            LengthProtocol::new(31, 16, 7, ProtocolDirection::Read)
+                .unwrap_err()
+                .kind,
+            TransportErrorKind::InvalidConfiguration
+        );
+        let mut protocol = LengthProtocol::new(32, 16, -100, ProtocolDirection::Read).unwrap();
+        let mut packet = vec![0u8; 12];
+        packet[4..6].copy_from_slice(&1u16.to_be_bytes());
+        assert_eq!(
+            protocol.read(&packet).unwrap_err().kind,
+            TransportErrorKind::InvalidFrame
+        );
+    }
+
+    #[test]
+    fn rejects_empty_terminated_delimiter_and_crc_mismatch() {
+        assert_eq!(
+            TerminatedProtocol::new([], ProtocolDirection::Read)
+                .unwrap_err()
+                .kind,
+            TransportErrorKind::InvalidConfiguration
+        );
+        let mut protocol = CrcProtocol::new(CrcVariant::Crc16Ccitt, ProtocolDirection::Read);
+        assert_eq!(
+            protocol.read(b"hello\x00\x00").unwrap_err().kind,
+            TransportErrorKind::InvalidFrame
+        );
+    }
+
+    #[test]
+    fn receive_timeout_does_not_enqueue_or_cancel() {
+        struct TimeoutTransport;
+        impl Transport for TimeoutTransport {
+            fn state(&self) -> ConnectionState {
+                ConnectionState::Connected
+            }
+            fn start(&mut self) -> TransportResult<()> {
+                Ok(())
+            }
+            fn stop(&mut self) -> TransportResult<()> {
+                Ok(())
+            }
+            fn reconnect(&mut self) -> TransportResult<()> {
+                Ok(())
+            }
+            fn send(&mut self, _bytes: &[u8]) -> TransportResult<()> {
+                Ok(())
+            }
+            fn receive(&mut self, _buffer: &mut [u8]) -> TransportResult<usize> {
+                Err(TransportError::new(
+                    TransportErrorKind::Timeout,
+                    "read timed out",
+                ))
+            }
+        }
+        let mut transport = TimeoutTransport;
+        let mut lifecycle = InterfaceLifecycle::new(interface_config()).unwrap();
+        let events = lifecycle.poll_receive(&mut transport, 16).unwrap();
+        assert!(events.is_empty());
+        assert_eq!(lifecycle.receive_queue_len(), 0);
+        assert!(!lifecycle.is_cancelled());
+    }
 }
