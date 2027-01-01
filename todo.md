@@ -63,17 +63,17 @@
 
 ## 4. Implement replay
 
-- [ ] Implement replay loading for packet-log and replay-sequence inputs.
-- [ ] Implement replay position, seek, start, pause, resume, stop, speed, and
+- [x] Implement replay loading for packet-log and replay-sequence inputs.
+- [x] Implement replay position, seek, start, pause, resume, stop, speed, and
   end-of-file controls.
-- [ ] Implement packet timing modes without wall-clock drift or duplicate
+- [x] Implement packet timing modes without wall-clock drift or duplicate
   delivery, including the fixed offsets in the replay golden fixture.
-- [ ] Route replay packets through the same typed telemetry and limits state
+- [x] Route replay packets through the same typed telemetry and limits state
   paths used for live interfaces.
-- [ ] Implement replay command packet handling only where the corpus or server
+- [x] Implement replay command packet handling only where the corpus or server
   configuration requires it; keep UI controls outside this phase.
-- [ ] Preserve packet ordering and received timestamps during replay.
-- [ ] Add tests for seeking, pause/resume, end-of-file, malformed offsets,
+- [x] Preserve packet ordering and received timestamps during replay.
+- [x] Add tests for seeking, pause/resume, end-of-file, malformed offsets,
   timestamp changes, queue saturation, and cancellation.
 
 ## 5. Implement limits events and router state

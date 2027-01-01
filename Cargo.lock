@@ -68,6 +68,7 @@ dependencies = [
  "cosmos-codec",
  "cosmos-config",
  "cosmos-model",
+ "cosmos-replay",
  "cosmos-transport",
 ]
 

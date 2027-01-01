@@ -14,3 +14,4 @@ cosmos-config = { path = "../cosmos-config" }
 cosmos-model = { path = "../cosmos-model" }
 cosmos-codec = { path = "../cosmos-codec" }
 cosmos-transport = { path = "../cosmos-transport" }
+cosmos-replay = { path = "../cosmos-replay" }

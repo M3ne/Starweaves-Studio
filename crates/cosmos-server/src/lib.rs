@@ -16,6 +16,7 @@ use cosmos_codec::{
     update_packet_runtime, update_processor, DecodeTelemetryRequest,
 };
 use cosmos_config::{Diagnostic, DiagnosticSeverity, SourceLocation};
+use cosmos_replay::{PacketLogType, PacketReplay};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServerState {
@@ -575,6 +576,62 @@ impl ServerCoordinator {
         Ok(())
     }
 
+    pub fn poll_replay(
+        &mut self,
+        replay: &mut PacketReplay,
+    ) -> Result<Vec<ServerEvent>, ServerError> {
+        let packets = replay.step().map_err(|error| ServerError {
+            kind: TransportErrorKind::InvalidFrame,
+            message: error.message,
+            location: error.location,
+        })?;
+        let mut events = Vec::new();
+        for replay_packet in packets {
+            let record = replay_packet.record;
+            match replay.summary().metadata.log_type {
+                PacketLogType::Tlm => {
+                    let packet = self.process_telemetry(
+                        &record.target,
+                        &record.packet,
+                        &record.buffer,
+                        DecodeTelemetryRequest {
+                            packet_time_seconds: Some(record.received_time.unix_seconds()),
+                            receive_time_seconds: Some(record.received_time.unix_seconds()),
+                            received_count: replay_packet.index as u64 + 1,
+                            packet_count: replay_packet.index as u64 + 1,
+                        },
+                    )?;
+                    events.push(ServerEvent::TelemetryReceived(packet));
+                }
+                PacketLogType::Cmd => {
+                    for (interface_name, routes) in &self.interface_routes {
+                        if routes
+                            .iter()
+                            .any(|route| route.eq_ignore_ascii_case(&record.target))
+                        {
+                            if let Some(interface) = self.interfaces.get_mut(interface_name) {
+                                interface.lifecycle.enqueue_send(&record.buffer).map_err(
+                                    |error| ServerError {
+                                        kind: error.kind,
+                                        message: error.message,
+                                        location: error.location,
+                                    },
+                                )?;
+                            }
+                        }
+                    }
+                    let identity = PacketIdentity {
+                        target: record.target,
+                        packet: record.packet,
+                        kind: cosmos_model::PacketKind::Command,
+                    };
+                    events.push(ServerEvent::CommandSent(identity, record.buffer));
+                }
+            }
+        }
+        Ok(events)
+    }
+
     pub fn poll_interface(
         &mut self,
         name: &str,
@@ -764,5 +821,28 @@ mod tests {
             shutdown.last(),
             Some(&ServerEvent::StateChanged(ServerState::Stopped))
         );
+    }
+
+    #[test]
+    fn replay_packet_uses_server_telemetry_path() {
+        let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("corpus/fixtures/cosmos-4.5.2/demo");
+        let loaded = cosmos_model::load_project_model(&fixture);
+        let project = loaded.project.expect("demo project loads");
+        let mut coordinator = ServerCoordinator::new(Some(project), 16).unwrap();
+        let replay_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("corpus/golden/packet_logs/phase0.bin");
+        let mut replay =
+            PacketReplay::open(replay_path, cosmos_replay::ReplayTimingMode::Immediate, 4).unwrap();
+        replay
+            .handle_command(cosmos_replay::ReplayCommand::Start)
+            .unwrap();
+
+        let events = coordinator.poll_replay(&mut replay).unwrap();
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, ServerEvent::TelemetryReceived(_))));
     }
 }

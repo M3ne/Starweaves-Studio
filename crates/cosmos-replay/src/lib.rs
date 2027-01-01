@@ -118,6 +118,294 @@ pub struct PacketLogSummary {
     pub sha256: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReplayState {
+    Ready,
+    Running,
+    Paused,
+    Stopped,
+    EndOfFile,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ReplayTimingMode {
+    Recorded,
+    Immediate,
+    FixedSpeed(f64),
+}
+
+impl ReplayTimingMode {
+    fn validate(self) -> PacketLogResult<()> {
+        if let ReplayTimingMode::FixedSpeed(speed) = self {
+            if !speed.is_finite() || speed <= 0.0 {
+                return Err(PacketLogError::new(
+                    "replay fixed speed must be a positive finite number",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn delay_seconds(self, first: &PacketLogRecord, second: &PacketLogRecord) -> f64 {
+        let recorded =
+            (second.received_time.unix_seconds() - first.received_time.unix_seconds()).max(0.0);
+        match self {
+            ReplayTimingMode::Recorded => recorded.max(0.0),
+            ReplayTimingMode::Immediate => 0.0,
+            ReplayTimingMode::FixedSpeed(speed) => (recorded.max(0.0) / speed).max(0.0),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReplayPacket {
+    pub record: PacketLogRecord,
+    pub offset: usize,
+    pub index: usize,
+    pub delay_seconds: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReplayCommand {
+    Start,
+    Pause,
+    Resume,
+    Stop,
+    SeekOffset(usize),
+    SeekIndex(usize),
+    Cancel,
+}
+
+#[derive(Debug)]
+pub struct ReplayQueue {
+    entries: Vec<ReplayPacket>,
+    capacity: usize,
+}
+
+impl ReplayQueue {
+    pub fn new(capacity: usize) -> PacketLogResult<Self> {
+        if capacity == 0 {
+            return Err(PacketLogError::new(
+                "replay packet queue capacity must be greater than zero",
+            ));
+        }
+        Ok(Self {
+            entries: Vec::with_capacity(capacity),
+            capacity,
+        })
+    }
+
+    pub fn push(&mut self, packet: ReplayPacket) -> PacketLogResult<()> {
+        if self.entries.len() >= self.capacity {
+            return Err(PacketLogError::new("replay packet queue is full"));
+        }
+        self.entries.push(packet);
+        Ok(())
+    }
+
+    pub fn pop(&mut self) -> Option<ReplayPacket> {
+        if self.entries.is_empty() {
+            None
+        } else {
+            Some(self.entries.remove(0))
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+#[derive(Debug)]
+pub struct PacketReplay {
+    summary: PacketLogSummary,
+    state: ReplayState,
+    timing: ReplayTimingMode,
+    index: usize,
+    queue: ReplayQueue,
+    path: PathBuf,
+    last_error: Option<PacketLogError>,
+}
+
+impl PacketReplay {
+    pub fn open(
+        path: impl Into<PathBuf>,
+        timing: ReplayTimingMode,
+        queue_capacity: usize,
+    ) -> PacketLogResult<Self> {
+        timing.validate()?;
+        let path = path.into();
+        let summary = PacketLogReader::read_all(&path)?;
+        let queue = ReplayQueue::new(queue_capacity)?;
+        Ok(Self {
+            summary,
+            state: ReplayState::Ready,
+            timing,
+            index: 0,
+            queue,
+            path,
+            last_error: None,
+        })
+    }
+
+    pub fn state(&self) -> ReplayState {
+        self.state
+    }
+
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    pub fn timing(&self) -> ReplayTimingMode {
+        self.timing
+    }
+
+    pub fn set_timing(&mut self, timing: ReplayTimingMode) -> PacketLogResult<()> {
+        timing.validate()?;
+        self.timing = timing;
+        Ok(())
+    }
+
+    pub fn summary(&self) -> &PacketLogSummary {
+        &self.summary
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn queue_len(&self) -> usize {
+        self.queue.len()
+    }
+
+    pub fn last_error(&self) -> Option<&PacketLogError> {
+        self.last_error.as_ref()
+    }
+
+    pub fn handle_command(&mut self, command: ReplayCommand) -> PacketLogResult<Vec<ReplayPacket>> {
+        match command {
+            ReplayCommand::Start => {
+                self.state = ReplayState::Running;
+                self.step()
+            }
+            ReplayCommand::Pause => {
+                if !matches!(
+                    self.state,
+                    ReplayState::Stopped | ReplayState::Failed | ReplayState::EndOfFile
+                ) {
+                    self.state = ReplayState::Paused;
+                }
+                Ok(Vec::new())
+            }
+            ReplayCommand::Resume => {
+                if self.state == ReplayState::Paused {
+                    self.state = ReplayState::Running;
+                }
+                Ok(Vec::new())
+            }
+            ReplayCommand::Stop => {
+                self.state = ReplayState::Stopped;
+                Ok(Vec::new())
+            }
+            ReplayCommand::SeekOffset(offset) => {
+                if !self.summary.offsets.contains(&offset) {
+                    let error = PacketLogError::new(format!(
+                        "invalid replay packet offset {offset}; valid offsets are {:?}",
+                        self.summary.offsets
+                    ))
+                    .at(SourceLocation {
+                        path: self.path.clone(),
+                        line: 1,
+                        column: 1,
+                    });
+                    self.last_error = Some(error.clone());
+                    self.state = ReplayState::Failed;
+                    return Err(error);
+                }
+                self.index = self
+                    .summary
+                    .offsets
+                    .iter()
+                    .position(|candidate| *candidate == offset)
+                    .expect("offset was checked");
+                self.queue.entries.clear();
+                self.state = ReplayState::Ready;
+                Ok(Vec::new())
+            }
+            ReplayCommand::SeekIndex(index) => {
+                if index >= self.summary.records.len() {
+                    let error = PacketLogError::new(format!(
+                        "invalid replay packet index {index}; packet count is {}",
+                        self.summary.records.len()
+                    ))
+                    .at(SourceLocation {
+                        path: self.path.clone(),
+                        line: 1,
+                        column: 1,
+                    });
+                    self.last_error = Some(error.clone());
+                    self.state = ReplayState::Failed;
+                    return Err(error);
+                }
+                self.index = index;
+                self.queue.entries.clear();
+                self.state = ReplayState::Ready;
+                Ok(Vec::new())
+            }
+            ReplayCommand::Cancel => {
+                self.queue.entries.clear();
+                self.state = ReplayState::Stopped;
+                Ok(Vec::new())
+            }
+        }
+    }
+
+    pub fn step(&mut self) -> PacketLogResult<Vec<ReplayPacket>> {
+        if self.state == ReplayState::Paused || self.state == ReplayState::Stopped {
+            return Ok(Vec::new());
+        }
+        if self.index >= self.summary.records.len() {
+            self.state = ReplayState::EndOfFile;
+            return Ok(Vec::new());
+        }
+        let record = self.summary.records[self.index].clone();
+        let offset = self.summary.offsets[self.index];
+        let delay_seconds = if self.index == 0 {
+            0.0
+        } else {
+            self.timing.delay_seconds(
+                &self.summary.records[self.index - 1],
+                &self.summary.records[self.index],
+            )
+        };
+        let packet = ReplayPacket {
+            record,
+            offset,
+            index: self.index,
+            delay_seconds,
+        };
+        if let Err(error) = self.queue.push(packet.clone()) {
+            self.last_error = Some(error.clone());
+            self.state = ReplayState::Failed;
+            return Err(error);
+        }
+        self.index += 1;
+        if self.index >= self.summary.records.len() {
+            self.state = ReplayState::EndOfFile;
+        }
+        Ok(vec![packet])
+    }
+
+    pub fn next_packet(&mut self) -> Option<ReplayPacket> {
+        self.queue.pop()
+    }
+}
+
 fn read_exact(file: &mut File, len: usize) -> PacketLogResult<Vec<u8>> {
     let mut bytes = vec![0u8; len];
     match file.read_exact(&mut bytes) {
@@ -664,5 +952,91 @@ mod tests {
         writer.close().unwrap();
         assert!(ReceivedTime::fixed(1, 1_000_000).is_err());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn replay_matches_golden_sequence_and_offsets() {
+        let replay_path = fixture_path();
+        let mut replay = PacketReplay::open(&replay_path, ReplayTimingMode::Recorded, 4).unwrap();
+        assert_eq!(replay.state(), ReplayState::Ready);
+
+        let first = replay
+            .handle_command(ReplayCommand::Start)
+            .unwrap()
+            .remove(0);
+        assert_eq!(first.index, 0);
+        assert_eq!(first.offset, 128);
+        assert_eq!(first.record.target, "SYSTEM");
+        assert_eq!(first.record.packet, "META");
+        assert_eq!(first.delay_seconds, 0.0);
+
+        let second = replay.step().unwrap().remove(0);
+        assert_eq!(second.index, 1);
+        assert_eq!(second.offset, 340);
+        assert_eq!(second.record.target, "INST");
+        assert_eq!(second.record.packet, "HEALTH_STATUS");
+        assert_eq!(second.delay_seconds, 0.0);
+        assert_eq!(replay.state(), ReplayState::EndOfFile);
+        assert!(replay.step().unwrap().is_empty());
+    }
+
+    #[test]
+    fn replay_seek_pause_resume_stop_and_cancel() {
+        let mut replay =
+            PacketReplay::open(fixture_path(), ReplayTimingMode::Immediate, 4).unwrap();
+
+        replay
+            .handle_command(ReplayCommand::SeekOffset(340))
+            .unwrap();
+        assert_eq!(replay.index(), 1);
+        replay.handle_command(ReplayCommand::Start).unwrap();
+        assert_eq!(replay.next_packet().unwrap().record.packet, "HEALTH_STATUS");
+
+        replay.handle_command(ReplayCommand::SeekIndex(0)).unwrap();
+        replay.handle_command(ReplayCommand::Pause).unwrap();
+        assert_eq!(replay.state(), ReplayState::Paused);
+        assert!(replay.step().unwrap().is_empty());
+        replay.handle_command(ReplayCommand::Resume).unwrap();
+        assert_eq!(replay.state(), ReplayState::Running);
+        assert_eq!(replay.step().unwrap().len(), 1);
+        replay.handle_command(ReplayCommand::Stop).unwrap();
+        assert_eq!(replay.state(), ReplayState::Stopped);
+        replay.handle_command(ReplayCommand::Cancel).unwrap();
+        assert_eq!(replay.queue_len(), 0);
+    }
+
+    #[test]
+    fn replay_rejects_invalid_offsets_indices_and_speed() {
+        let mut replay = PacketReplay::open(fixture_path(), ReplayTimingMode::Recorded, 4).unwrap();
+        assert!(replay
+            .handle_command(ReplayCommand::SeekOffset(999))
+            .is_err());
+        assert_eq!(replay.state(), ReplayState::Failed);
+        assert!(replay.last_error().is_some());
+
+        replay
+            .handle_command(ReplayCommand::SeekIndex(999))
+            .unwrap_err();
+        assert!(ReplayTimingMode::FixedSpeed(0.0).validate().is_err());
+        assert!(ReplayTimingMode::FixedSpeed(f64::INFINITY)
+            .validate()
+            .is_err());
+    }
+
+    #[test]
+    fn replay_fixed_speed_and_queue_bounds() {
+        let mut replay =
+            PacketReplay::open(fixture_path(), ReplayTimingMode::FixedSpeed(2.0), 1).unwrap();
+        replay.set_timing(ReplayTimingMode::Immediate).unwrap();
+        replay.handle_command(ReplayCommand::Start).unwrap();
+        assert_eq!(replay.queue_len(), 1);
+        assert!(replay.step().is_err());
+        assert_eq!(replay.state(), ReplayState::Failed);
+        assert!(replay.last_error().is_some());
+    }
+
+    #[test]
+    fn replay_queue_rejects_zero_capacity() {
+        assert!(PacketReplay::open(fixture_path(), ReplayTimingMode::Immediate, 0).is_err());
     }
 }

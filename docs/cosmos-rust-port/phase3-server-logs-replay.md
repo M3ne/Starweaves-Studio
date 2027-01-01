@@ -51,6 +51,16 @@ implementation crates are currently placeholders:
   malformed/truncated/I/O diagnostics. Five packet-log tests cover the pinned
   764-byte golden fixture, header/record layout, append behavior, truncation,
   corrupt headers, cycle limits, and received-time validation.
+- Replay now provides typed ready/running/paused/stopped/end-of-file/failed
+  state, recorded/immediate/fixed-speed timing, offset and index seeking,
+  bounded packet delivery, start/pause/resume/stop/cancel commands, and
+  end-of-file behavior. Replay packets preserve their record, offset, index,
+  received timestamp, and calculated delivery delay. Focused tests cover the
+  pinned `[128, 340]` replay offsets and packet order, pause/resume, seek,
+  invalid offsets/indices/speed, queue overflow, cancellation, and EOF.
+- `cosmos-server` accepts replay packets through `poll_replay`: telemetry logs
+  route through `process_telemetry` and the normal runtime/counter/limits path;
+  command logs route raw buffers through configured interface routes.
 
 ## Established implementation boundary
 
