@@ -28,13 +28,14 @@
 
 ## 2. Define typed procedure and bridge contracts
 
-- [ ] Add source-located procedure definitions, run identifiers, lifecycle
+- [x] Add source-located procedure definitions, run identifiers, lifecycle
   states, callback types, output, and diagnostics to `cosmos-procedures`.
-- [ ] Define the versioned IPC contract for startup/handshake, procedure
+- [x] Define the versioned IPC contract for startup/handshake, procedure
   requests, callbacks/events, responses, cancellation, and errors.
-- [ ] Specify message framing, correlation IDs, version mismatch behavior,
-  bounded messages, and compatibility rules before implementing the transport.
-- [ ] Keep Rust procedure/server types independent of Ruby serialization,
+- [x] Specify message framing, correlation IDs, version mismatch behavior,
+  bounded messages, and compatibility rules before implementing the transport;
+  transport framing and process I/O remain unimplemented.
+- [x] Keep Rust procedure/server types independent of Ruby serialization,
   subprocess details, and desktop/UI types.
 
 ## 3. Implement opt-in bridge process ownership

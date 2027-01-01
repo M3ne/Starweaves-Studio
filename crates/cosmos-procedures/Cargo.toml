@@ -8,3 +8,10 @@ publish = false
 
 [lib]
 path = "src/lib.rs"
+
+[dependencies]
+cosmos-config = { path = "../cosmos-config" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

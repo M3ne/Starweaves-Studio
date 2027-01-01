@@ -161,21 +161,87 @@ process supervisor should launch the Ruby service only after explicit project
 opt-in, validate its runtime and configured permissions, bound its I/O, and
 surface startup, protocol, timeout, cancellation, and exit failures.
 
-The process contract should define:
+### Typed procedure model
 
-- Protocol version negotiation and compatibility behavior.
-- Request/response correlation and stable procedure run identifiers.
-- Procedure start and accepted controls such as continue, pause, resume, and
-  stop.
-- Callback/event ordering, output, completion, and error/backtrace reporting.
-- Message-size and queue bounds, timeouts, cancellation, and shutdown.
-- Project-root and library capabilities granted to the process.
+The crate now separates `model` types from `ipc` wire types. The domain model
+uses `cosmos_config::SourceLocation` for procedure definitions and diagnostics,
+and defines run IDs, lifecycle states, controls, output, callbacks, callback
+outcomes, and events without depending on Ruby, subprocesses, desktop types, or
+Serde. The IPC module has its own DTOs and stable serialized tags; future
+adapters must explicitly map between the two rather than serializing domain
+types as an implicit Ruby contract.
+
+The callback vocabulary covers the initial acceptance surface: typed input,
+message box choices, prompt acknowledgement, command requests with explicit
+range/hazard checks, telemetry reads, and wait/check expressions with an
+optional timeout. A callback expression is data, not a shell command; a host
+adapter must validate and dispatch it through a defined procedure/check API.
+
+### IPC contract version 1
+
+The typed Rust wire schema is in `cosmos-procedures::ipc`. Transport framing is
+specified here but is not implemented by this phase's contract types:
+
+- Each frame is UTF-8 JSON preceded by a four-byte unsigned big-endian byte
+  length. The length excludes the prefix and must be between 1 and
+  `MAX_FRAME_SIZE_BYTES` (1,048,576) before the receiver allocates or parses
+  the body. Empty or oversized frames are rejected.
+- The first framed exchange is `HostHello` / `ServiceHello`. The host advertises
+  supported protocol versions and a session ID. The service selects the
+  highest mutually supported version or sends `HandshakeRejected`; version 1
+  is the only version defined now. No procedure request is valid before a
+  successful handshake.
+- Every later host and service envelope carries the selected protocol version.
+  A mismatch terminates the protocol session; the host must not retry using an
+  implicit or downgraded version.
+- Procedure and diagnostic paths are UTF-8, project-relative paths with `/`
+  separators. The host resolves and validates them against approved roots
+  before use; absolute paths, traversal, and symlink/reparse-point escapes are
+  rejected rather than normalized into an allowed path.
+- Host request IDs are unique and monotonically increasing for a session.
+  Each request receives exactly one accepted/rejected response with the same
+  ID. Run IDs are opaque host-generated strings and remain stable for the run.
+- Each service event has a per-run sequence starting at 1 and increasing by
+  one. Callback IDs are unique within a run; each callback request receives
+  exactly one host callback outcome. Events and callback requests may interleave
+  with responses, but sequence order for a run is preserved.
+- `StartProcedure` identifies the procedure and arguments. `ControlProcedure`
+  carries `Continue`, `Pause`, `Resume`, or `Stop`; a response acknowledges
+  acceptance, while subsequent state events report the effective state.
+  `Continue` releases a manual pause, `Resume` releases a host-requested
+  pause, and `Pause` takes effect at a cooperative procedure safe point.
+  `Stop` is cooperative cancellation and is idempotent. `CallbackOutcome`
+  represents a value, acknowledgement, cancellation, or explicit failure.
+- Procedure output, terminal completion/failure, typed error codes, optional
+  source locations, and Ruby backtraces cross the service-to-host event or
+  response boundary. Failures are not encoded as successful responses.
+- Callback values use tagged scalar/array/object forms. NaN and positive or
+  negative infinity use explicit tagged values instead of non-standard JSON
+  number tokens.
+- Version 1 rejects unknown fields and unknown enum variants. A change to a
+  required shape or enum requires a new protocol version; no unversioned
+  additive compatibility is implied. Timeouts are host policy and cannot
+  increase the frame-size limit.
+
+JSON shape/round-trip tests cover handshake tags, event identity and sequence,
+error context, and rejection of unknown struct fields. They do not implement
+framing, version negotiation, process I/O, or the supervisor.
+
+The process supervisor still needs to implement and enforce:
+
+- Explicit opt-in and pre-launch validation of the configured runtime and
+  project policy.
+- Request/event/callback dispatch using the version 1 contract, including
+  bounded queues and host-configured timeouts.
+- Cooperative stop, host shutdown, process exit handling, and diagnostics for
+  failures that prevent a terminal event.
+- Enforcement of project-root and library capabilities for host-mediated
+  operations.
 
 The host must not expose arbitrary shell commands or unrestricted filesystem
-access through callbacks. Bridge enablement and the approved capability set
-must be explicit. The bridge is an isolated process boundary, not by itself a
-security sandbox; platform enforcement beyond the documented allowlists needs
-its own design and verification.
+access through callbacks. The process boundary and policy are not by
+themselves a security sandbox; platform enforcement beyond the documented
+allowlists needs its own design and verification.
 
 Custom conversions, processors, limits responses, and Ruby interface classes
 are Phase 2 bridge candidates, not an automatic commitment to support every
@@ -237,7 +303,9 @@ At minimum, tests should prove:
 
 ## Verification
 
-Run from the repository root:
+For the typed procedure model and IPC schema, run
+`cargo test -p cosmos-procedures` from the repository root. Full Phase 4
+verification uses:
 
 ```powershell
 cargo fmt --all -- --check
