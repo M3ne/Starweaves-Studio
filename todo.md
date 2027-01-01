@@ -1,139 +1,87 @@
-# Phase 3 - Server, packet logs, replay, and JSON API
+# Phase 4 - Ruby compatibility bridge
 
-## 0. Create the Phase 3 plan
+## 0. Create the Phase 4 plan
 
-- [x] Replace the checklist with the Phase 3 server, packet-log, replay, and
-  JSON API work packages.
-- [x] Add `docs/cosmos-rust-port/phase3-server-logs-replay.md` with the target,
-  current status, supported behavior, intentional differences, and verification
-  commands.
-- [x] Link the Phase 3 document from the documentation index.
+- [x] Replace the checklist with Phase 4 compatibility-bridge work packages.
+- [x] Add `docs/cosmos-rust-port/phase4-ruby-compatibility-bridge.md` with the
+  target, current status, boundaries, work sequence, and exit gate.
+- [x] Link the Phase 4 document from the documentation index.
 
-## 1. Establish the server implementation boundary
+## 1. Establish the compatibility boundary and acceptance inputs
 
-- [x] Inventory the demo and install server configuration needed to start,
-  route, stop, restart, and shut down the Rust server.
-- [x] Inventory the existing command/telemetry API names, parameters, result
-  shapes, event types, and error behavior represented by the Phase 0 corpus.
-- [x] Inventory packet-log formats, binary metadata, record offsets, filenames,
-  hashes, timestamps, configuration names, and host fields.
-- [x] Inventory replay controls, seek behavior, timing modes, packet ordering,
-  start/stop conditions, and expected end-of-file behavior.
-- [x] Define public Rust API shapes for server state, interface state, routers,
-  command and telemetry subscriptions, limits events, packet logs, replay state,
-  and diagnostics.
-- [x] Keep `cosmos-server`, `cosmos-replay`, and `cosmos-api` independent of
-  desktop, UI, and procedure execution concerns.
+- [ ] Inventory representative project procedures, callbacks, project libraries,
+  and Ruby extension classes that cannot be handled by the Rust core.
+- [ ] Classify each candidate as Rust-native, bridge-backed for Phase 4, or
+  explicitly unsupported; include custom conversions, processors, limits
+  responses, and interface classes only where project evidence requires them.
+- [ ] Define representative procedure acceptance cases and expected observable
+  results, using the pinned COSMOS 4.5.2 reference where runnable.
+- [ ] Define project opt-in configuration, Ruby runtime/version requirements,
+  process permissions, approved project paths, and actionable failure behavior.
+- [ ] Keep Phase 4 procedure execution separate from Tauri/React and Qt tool
+  replacement.
 
-## 2. Implement server state and orchestration
+## 2. Define typed procedure and bridge contracts
 
-- [x] Implement a server coordinator with explicit starting, running, stopping,
-  restarting, disconnected, failed, and stopped states.
-- [x] Compose the Phase 1 project model, Phase 2 codec, and Phase 2 transport
-  interfaces into typed runtime state.
-- [x] Implement command routing from typed command requests through interface
-  output and router targets.
-- [x] Implement telemetry routing from interface input through decoding,
-  conversions, counters, limits, stale state, and typed subscriptions.
-- [x] Implement interface lifecycle ownership and propagate source-located
-  interface, framing, timeout, reconnect, and shutdown diagnostics.
-- [x] Implement background server tasks with bounded channels and defined
-  backpressure, cancellation, disconnect, and restart behavior.
-- [x] Preserve packet counts and received timestamps while avoiding duplicate
-  packet delivery or lost subscriptions.
-- [x] Add lifecycle tests for partial reads, send failures, interface
-  reconnects, task cancellation, queue saturation, restart, and graceful
-  shutdown.
+- [ ] Add source-located procedure definitions, run identifiers, lifecycle
+  states, callback types, output, and diagnostics to `cosmos-procedures`.
+- [ ] Define the versioned IPC contract for startup/handshake, procedure
+  requests, callbacks/events, responses, cancellation, and errors.
+- [ ] Specify message framing, correlation IDs, version mismatch behavior,
+  bounded messages, and compatibility rules before implementing the transport.
+- [ ] Keep Rust procedure/server types independent of Ruby serialization,
+  subprocess details, and desktop/UI types.
 
-## 3. Implement packet logs
+## 3. Implement opt-in bridge process ownership
 
-- [x] Implement packet-log metadata and record types in `cosmos-replay`.
-- [x] Implement the binary packet-log writer needed by the corpus fixture,
-  including fixed timestamps and configuration/hostname metadata.
-- [x] Implement packet-log rotation, filenames, append mode, close behavior,
-  and path/error handling required by server configuration.
-- [x] Implement packet-log readers with exact record offsets, packet boundaries,
-  target/packet names, raw buffers, receive times, and ordered iteration.
-- [x] Preserve packet log size and hash compatibility for representative
-  fixture-backed records or document exact intentional differences.
-- [x] Add source-located diagnostics for invalid paths, malformed records,
-  unsupported log types, truncation, checksum/hash mismatch, and I/O failures.
-- [x] Add unit and integration tests for empty, partial, duplicate, appended,
-  and corrupted log files.
+- [ ] Launch the Ruby compatibility process only when project configuration
+  explicitly enables it; never make normal Rust server startup depend on Ruby.
+- [ ] Validate the configured executable, runtime version, project root, and
+  allowed libraries before launch; report missing or denied inputs explicitly.
+- [ ] Own bridge startup, readiness, bounded input/output, cancellation,
+  timeouts, shutdown, exit status, and restart behavior from Rust.
+- [ ] Enforce the documented capability and path allowlists; do not treat the
+  bridge as an OS sandbox or grant arbitrary frontend shell/process access.
+- [ ] Return explicit diagnostics for protocol errors, process failures,
+  unsupported features, and denied operations.
 
-## 4. Implement replay
+## 4. Execute representative procedures and callbacks
 
-- [x] Implement replay loading for packet-log and replay-sequence inputs.
-- [x] Implement replay position, seek, start, pause, resume, stop, speed, and
-  end-of-file controls.
-- [x] Implement packet timing modes without wall-clock drift or duplicate
-  delivery, including the fixed offsets in the replay golden fixture.
-- [x] Route replay packets through the same typed telemetry and limits state
-  paths used for live interfaces.
-- [x] Implement replay command packet handling only where the corpus or server
-  configuration requires it; keep UI controls outside this phase.
-- [x] Preserve packet ordering and received timestamps during replay.
-- [x] Add tests for seeking, pause/resume, end-of-file, malformed offsets,
-  timestamp changes, queue saturation, and cancellation.
+- [ ] Dispatch selected existing project procedures through the bridge using
+  the typed Rust contract.
+- [ ] Deliver procedure callbacks and lifecycle/output events to Rust consumers
+  with stable run IDs and defined ordering.
+- [ ] Implement the accepted run, continue, pause, resume, and stop behavior;
+  document any operation unsupported by the representative Ruby procedures.
+- [ ] Define callback access to server operations and project resources through
+  explicit typed capabilities rather than unrestricted host access.
+- [ ] Preserve procedure source locations and surface Ruby exceptions and
+  backtraces as actionable diagnostics without success-shaped fallbacks.
 
-## 5. Implement limits events and router state
+## 5. Integrate accepted Ruby extension points
 
-- [x] Implement typed limits transitions and limits-event publication.
-- [x] Implement packet counters and item counters from server runtime state.
-- [x] Implement router state for command and telemetry routing, including
-  duplicate delivery rules and disabled routes.
-- [x] Implement stale packet and stale item transitions after bounded inactivity.
-- [x] Add bounded limits, packet, and event queues with documented drop or
-  backpressure behavior.
-- [x] Add tests comparing limits transitions and counters with the existing
-  `limits_transitions.jsonl` corpus.
+- [ ] Route only inventoried and allowlisted custom conversions, processors,
+  limits responses, or interface implementations through the bridge.
+- [ ] Preserve each extension's class name, arguments, source location, and
+  runtime result/error boundary across IPC.
+- [ ] Ensure unsupported or unallowlisted classes fail explicitly and do not
+  silently substitute Rust defaults.
+- [ ] Keep bridge-specific execution out of `cosmos-codec`, `cosmos-transport`,
+  and other core crates; use typed adapter boundaries.
 
-## 6. Implement the typed and JSON compatibility APIs
+## 6. Verify bridge behavior and document compatibility
 
-- [x] Define the typed in-process API in `cosmos-api` for project, target,
-  command, telemetry, interface, limits, log, replay, and server operations.
-- [x] Implement the JSON API request/response adapter with the names and shapes
-  represented in `server_api_responses.jsonl`.
-- [x] Preserve existing target, command, and telemetry list and parameter
-  response shapes.
-- [x] Implement JSON API error shapes, unknown names, malformed parameters,
-  disconnected interfaces, and unsupported operations without success-shaped
-  fallbacks.
-- [x] Implement typed server events and a JSON/event transport boundary for
-  existing clients.
-- [x] Add request validation and source-located diagnostics where project
-  model locations are available.
-- [x] Add focused positive and negative tests for command lists, parameter
-  lists, telemetry lists and packets, and server lifecycle operations.
-
-## 7. Add server, log, replay, and API acceptance coverage
-
-- [x] Add Rust corpus adapters that load the Phase 1 project model and execute
-  Phase 3 server operations.
-- [x] Verify packet logs against `corpus/golden/packet_logs.jsonl`, including
-  metadata, offsets, raw packets, timestamps, size, and hash.
-- [x] Verify replay sequences against `corpus/golden/replay_sequences.jsonl`,
-  including offsets and packet ordering.
-- [x] Verify selected server API responses against
-  `corpus/golden/server_api_responses.jsonl`.
-- [x] Compare Rust behavior with the pinned Ruby server and replay behavior
-  where available through the existing differential harness.
-- [x] Add negative tests for malformed logs, invalid replay offsets,
-  disconnected interfaces, queue cancellation, restart races, and invalid API
-  requests.
-- [x] Reproduce baseline references with `phase0/run.ps1` after golden fixtures
-  or expected server data change.
-
-## 8. Document and close the Phase 3 gate
-
-- [x] Add `docs/cosmos-rust-port/phase3-server-logs-replay.md` with target,
-  current status, modules, API behavior, supported packet-log/replay behavior,
-  intentional differences, and verification commands.
-- [x] Link Phase 3 status from the documentation index.
-- [x] Update the roadmap status for Phase 3 after the exit gate passes.
-- [x] Update `corpus/README.md` for new Rust acceptance coverage or changed
-  corpus semantics.
-- [x] Run formatting, workspace tests, Clippy, corpus validation, and Python
+- [ ] Add protocol and lifecycle tests for opt-in/opt-out, version mismatch,
+  malformed messages, bounded output, timeout, cancellation, crash, and restart.
+- [ ] Add end-to-end tests for representative procedures, callbacks, extension
+  calls, denied libraries, and denied paths.
+- [ ] Verify that bridge-disabled projects run without Ruby and that bridge
+  failures remain explicit and source-located.
+- [ ] Compare accepted behavior with the pinned reference and document exact
+  intentional differences and unsupported Ruby features.
+- [ ] Confirm bridge behavior does not alter project files or access paths
+  outside the approved capability policy.
+- [ ] Run formatting, workspace tests, Clippy, corpus validation, and Python
   validation:
 
   ```powershell
@@ -144,16 +92,11 @@
   python -m unittest discover -s scripts -p "test_*.py"
   ```
 
-- [x] Confirm the existing Rust JSON API clients receive compatible responses
-  or document exact intentional differences.
-- [x] Confirm packet logs are readable and reproduce corpus metadata and packet
-  records.
-- [x] Confirm replay position, timing, and packet ordering match the corpus.
-- [x] Confirm graceful shutdown and restart leave no interfaces or tasks
-  running.
-- [x] Record unsupported server features and Ruby custom behavior as explicit
-  future work, not a Phase 3 success fallback.
+- [ ] Record the temporary Ruby runtime dependency and removal criteria; do not
+  claim the final no-Ruby release gate has passed.
 
-**Phase 3 exit:** Existing clients can use the Rust JSON API; replay and packet
-logs match the compatibility corpus. Server, log, and replay behavior must have
-source-located diagnostics and bounded, cancellation-safe task ownership.
+**Phase 4 exit:** Representative existing project procedures run through an
+explicitly enabled, versioned Ruby bridge. Procedure callbacks and failures
+cross a typed contract with bounded process ownership, approved capabilities,
+and explicit diagnostics. Projects with the bridge disabled do not start or
+implicitly require Ruby, and unsupported features are documented.

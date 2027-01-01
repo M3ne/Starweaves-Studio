@@ -42,6 +42,7 @@ implementation.
 7. [Phase 1 configuration and model status](phase1-configuration-model.md)
 8. [Phase 2 codec and live transport status](phase2-codec-live-transport.md)
 9. [Phase 3 server, logs, and replay status](phase3-server-logs-replay.md)
+10. [Phase 4 Ruby compatibility bridge](phase4-ruby-compatibility-bridge.md)
 
 ## Guiding decisions
 
