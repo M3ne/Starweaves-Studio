@@ -90,20 +90,20 @@
 
 ## 6. Implement the typed and JSON compatibility APIs
 
-- [ ] Define the typed in-process API in `cosmos-api` for project, target,
+- [x] Define the typed in-process API in `cosmos-api` for project, target,
   command, telemetry, interface, limits, log, replay, and server operations.
-- [ ] Implement the JSON API request/response adapter with the names and shapes
+- [x] Implement the JSON API request/response adapter with the names and shapes
   represented in `server_api_responses.jsonl`.
-- [ ] Preserve existing target, command, and telemetry list and parameter
+- [x] Preserve existing target, command, and telemetry list and parameter
   response shapes.
-- [ ] Implement JSON API error shapes, unknown names, malformed parameters,
+- [x] Implement JSON API error shapes, unknown names, malformed parameters,
   disconnected interfaces, and unsupported operations without success-shaped
   fallbacks.
-- [ ] Implement typed server events and a JSON/event transport boundary for
+- [x] Implement typed server events and a JSON/event transport boundary for
   existing clients.
-- [ ] Add request validation and source-located diagnostics where project
+- [x] Add request validation and source-located diagnostics where project
   model locations are available.
-- [ ] Add focused positive and negative tests for command lists, parameter
+- [x] Add focused positive and negative tests for command lists, parameter
   lists, telemetry lists and packets, and server lifecycle operations.
 
 ## 7. Add server, log, replay, and API acceptance coverage

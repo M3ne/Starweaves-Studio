@@ -66,6 +66,14 @@ implementation crates are currently placeholders:
   exposes enabled and duplicate-delivery router state, and applies backpressure
   to a bounded event queue. Server tests cover replay counters, stale items,
   limits/runtime events, router disabling/deduplication, and queue overflow.
+- `cosmos-api` now provides typed target, command, telemetry, parameter, item,
+  packet, server state, and lifecycle operations. The JSON adapter dispatches
+  the Phase 0 names and preserves Ruby-compatible positional array shapes for
+  command/telemetry lists, parameters, item lists, and packet rows. Unknown
+  methods, missing arguments, invalid hex buffers, unknown targets/packets,
+  and unattached server state return explicit API diagnostics. Six API tests
+  cover typed lists, golden telemetry decoding, JSON dispatch, lifecycle,
+  unknown targets/packets, and source-located errors.
 
 ## Established implementation boundary
 
