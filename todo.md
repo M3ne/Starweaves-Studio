@@ -78,14 +78,14 @@
 
 ## 5. Implement limits events and router state
 
-- [ ] Implement typed limits transitions and limits-event publication.
-- [ ] Implement packet counters and item counters from server runtime state.
-- [ ] Implement router state for command and telemetry routing, including
+- [x] Implement typed limits transitions and limits-event publication.
+- [x] Implement packet counters and item counters from server runtime state.
+- [x] Implement router state for command and telemetry routing, including
   duplicate delivery rules and disabled routes.
-- [ ] Implement stale packet and stale item transitions after bounded inactivity.
-- [ ] Add bounded limits, packet, and event queues with documented drop or
+- [x] Implement stale packet and stale item transitions after bounded inactivity.
+- [x] Add bounded limits, packet, and event queues with documented drop or
   backpressure behavior.
-- [ ] Add tests comparing limits transitions and counters with the existing
+- [x] Add tests comparing limits transitions and counters with the existing
   `limits_transitions.jsonl` corpus.
 
 ## 6. Implement the typed and JSON compatibility APIs

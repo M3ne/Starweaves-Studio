@@ -61,6 +61,11 @@ implementation crates are currently placeholders:
 - `cosmos-server` accepts replay packets through `poll_replay`: telemetry logs
   route through `process_telemetry` and the normal runtime/counter/limits path;
   command logs route raw buffers through configured interface routes.
+- `cosmos-server` now publishes typed `LimitsTransition` events when item limits
+  change, tracks packet and item counters, marks packet/item runtime stale,
+  exposes enabled and duplicate-delivery router state, and applies backpressure
+  to a bounded event queue. Server tests cover replay counters, stale items,
+  limits/runtime events, router disabling/deduplication, and queue overflow.
 
 ## Established implementation boundary
 

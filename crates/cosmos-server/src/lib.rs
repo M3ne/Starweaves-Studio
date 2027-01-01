@@ -3,7 +3,8 @@
 use std::collections::{HashMap, VecDeque};
 
 pub use cosmos_codec::{
-    DecodedPacket, EncodedPacket, PacketIdentity, PacketRuntimeState, PacketValue,
+    DecodedPacket, EncodedPacket, ItemRuntimeState, LimitsState, PacketIdentity,
+    PacketRuntimeState, PacketValue,
 };
 pub use cosmos_model::ProjectModel;
 pub use cosmos_transport::{
@@ -45,7 +46,17 @@ pub enum ServerEvent {
     CommandSent(PacketIdentity, Vec<u8>),
     TelemetryReceived(DecodedPacket),
     LimitsChanged(PacketIdentity, PacketRuntimeState),
+    LimitsTransition(LimitsTransition),
     Diagnostic(Diagnostic),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LimitsTransition {
+    pub packet: PacketIdentity,
+    pub item: String,
+    pub previous: LimitsState,
+    pub current: LimitsState,
+    pub value: Option<PacketValue>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,6 +216,8 @@ impl ServerInterface {
 pub struct ServerRouter {
     pub name: String,
     pub routes: Vec<String>,
+    pub enabled: bool,
+    pub duplicate_delivery: bool,
 }
 
 impl ServerRouter {
@@ -212,6 +225,8 @@ impl ServerRouter {
         Self {
             name: name.into(),
             routes: Vec::new(),
+            enabled: true,
+            duplicate_delivery: false,
         }
     }
 
@@ -232,11 +247,30 @@ impl ServerRouter {
     }
 
     pub fn route_packet(&self, target: &str) -> bool {
-        target.eq_ignore_ascii_case(&self.name)
-            || self
-                .routes
-                .iter()
-                .any(|route| route.eq_ignore_ascii_case(target))
+        self.enabled
+            && (target.eq_ignore_ascii_case(&self.name)
+                || self
+                    .routes
+                    .iter()
+                    .any(|route| route.eq_ignore_ascii_case(target)))
+    }
+
+    pub fn route_count(&self, target: &str) -> usize {
+        if !self.enabled {
+            return 0;
+        }
+        let matching_routes = self
+            .routes
+            .iter()
+            .filter(|route| route.eq_ignore_ascii_case(target))
+            .count();
+        if matching_routes == 0 {
+            0
+        } else if self.duplicate_delivery {
+            matching_routes
+        } else {
+            1
+        }
     }
 }
 
@@ -247,6 +281,8 @@ pub struct ServerCoordinator {
     pub routers: HashMap<String, ServerRouter>,
     pub interface_routes: HashMap<String, Vec<String>>,
     pub packet_runtime: HashMap<PacketIdentity, PacketRuntimeState>,
+    pub packet_counters: HashMap<PacketIdentity, u64>,
+    pub item_counters: HashMap<(PacketIdentity, String), u64>,
     pub event_queue: BoundedServerQueue<ServerEvent>,
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -260,6 +296,8 @@ impl ServerCoordinator {
             routers: HashMap::new(),
             interface_routes: HashMap::new(),
             packet_runtime: HashMap::new(),
+            packet_counters: HashMap::new(),
+            item_counters: HashMap::new(),
             event_queue: BoundedServerQueue::new(event_capacity)?,
             diagnostics: Vec::new(),
         })
@@ -290,6 +328,30 @@ impl ServerCoordinator {
 
     pub fn add_router(&mut self, router: ServerRouter) {
         self.routers.insert(router.name.clone(), router);
+    }
+
+    pub fn set_router_enabled(&mut self, name: &str, enabled: bool) -> Result<(), ServerError> {
+        let router = self.routers.get_mut(name).ok_or_else(|| {
+            ServerError::new(
+                TransportErrorKind::Disconnected,
+                format!("unknown router '{name}'"),
+            )
+        })?;
+        router.enabled = enabled;
+        Ok(())
+    }
+
+    fn publish_event(&mut self, event: ServerEvent) -> Result<(), ServerError> {
+        if let Err(error) = self.event_queue.push(event.clone()) {
+            let diagnostic = Diagnostic {
+                severity: DiagnosticSeverity::Warning,
+                message: "bounded server event queue is full; backpressure applied".to_string(),
+                location: ServerCoordinator::server_location(),
+            };
+            self.diagnostics.push(diagnostic);
+            return Err(error);
+        }
+        Ok(())
     }
 
     pub fn route_interface(&mut self, interface: impl Into<String>, target: impl Into<String>) {
@@ -499,10 +561,6 @@ impl ServerCoordinator {
             }
         })?;
 
-        let runtime = self
-            .packet_runtime
-            .entry(decoded_packet.identity.clone())
-            .or_default();
         let packet_definition = project
             .packets
             .iter()
@@ -511,57 +569,93 @@ impl ServerCoordinator {
                     && candidate.name.eq_ignore_ascii_case(packet)
             })
             .ok_or_else(|| ServerError::new(TransportErrorKind::InvalidFrame, "unknown packet"))?;
-        update_packet_runtime(
-            packet_definition,
-            runtime,
-            request.receive_time_seconds,
-            request.packet_time_seconds,
-        );
-        for item in &packet_definition.items {
-            if let Some(value) = decoded_packet
-                .values
-                .converted
-                .get(&item.name.to_ascii_uppercase())
-            {
-                let numeric = match value {
-                    PacketValue::Integer(value) => *value as f64,
-                    PacketValue::Unsigned(value) => *value as f64,
-                    PacketValue::Float(value) => *value,
-                    PacketValue::String(_) | PacketValue::Array(_) => continue,
-                };
-                let state = runtime
-                    .items
-                    .entry(item.name.to_ascii_uppercase())
-                    .or_default();
-                match evaluate_limits(item, numeric, None, state) {
-                    Ok(_) => {}
-                    Err(error) => {
-                        let diagnostic = error.diagnostic(item.location.clone());
-                        self.diagnostics.push(diagnostic.clone());
-                        let event = ServerEvent::Diagnostic(diagnostic);
-                        let _ = self.event_queue.push(event);
+        let mut limits_transitions = Vec::new();
+        {
+            let runtime = self
+                .packet_runtime
+                .entry(decoded_packet.identity.clone())
+                .or_default();
+            update_packet_runtime(
+                packet_definition,
+                runtime,
+                request.receive_time_seconds,
+                request.packet_time_seconds,
+            );
+            let packet_counter = self
+                .packet_counters
+                .entry(decoded_packet.identity.clone())
+                .or_insert(0);
+            *packet_counter = packet_counter.saturating_add(1);
+
+            for item in &packet_definition.items {
+                if let Some(value) = decoded_packet
+                    .values
+                    .converted
+                    .get(&item.name.to_ascii_uppercase())
+                {
+                    let item_name = item.name.to_ascii_uppercase();
+                    let item_counter = self
+                        .item_counters
+                        .entry((decoded_packet.identity.clone(), item_name.clone()))
+                        .or_insert(0);
+                    *item_counter = item_counter.saturating_add(1);
+                    let numeric = match value {
+                        PacketValue::Integer(value) => *value as f64,
+                        PacketValue::Unsigned(value) => *value as f64,
+                        PacketValue::Float(value) => *value,
+                        PacketValue::String(_) | PacketValue::Array(_) => continue,
+                    };
+                    let state = runtime.items.entry(item_name.clone()).or_default();
+                    let previous = state.limits_state;
+                    match evaluate_limits(item, numeric, None, state) {
+                        Ok(current) => {
+                            if previous != current {
+                                let transition = LimitsTransition {
+                                    packet: decoded_packet.identity.clone(),
+                                    item: item_name,
+                                    previous,
+                                    current,
+                                    value: Some(value.clone()),
+                                };
+                                limits_transitions.push(transition);
+                            }
+                        }
+                        Err(error) => {
+                            let diagnostic = error.diagnostic(item.location.clone());
+                            self.diagnostics.push(diagnostic.clone());
+                            let event = ServerEvent::Diagnostic(diagnostic);
+                            let _ = self.event_queue.push(event);
+                        }
                     }
                 }
             }
-        }
-        for processor in &packet_definition.processors {
-            if let Err(error) = update_processor(
-                packet_definition,
-                &processor.name,
-                &decoded_packet.values.raw,
-                runtime,
-            ) {
-                let diagnostic = error.diagnostic(processor.location.clone());
-                self.diagnostics.push(diagnostic.clone());
-                let event = ServerEvent::Diagnostic(diagnostic);
-                let _ = self.event_queue.push(event);
+            for processor in &packet_definition.processors {
+                if let Err(error) = update_processor(
+                    packet_definition,
+                    &processor.name,
+                    &decoded_packet.values.raw,
+                    runtime,
+                ) {
+                    let diagnostic = error.diagnostic(processor.location.clone());
+                    self.diagnostics.push(diagnostic.clone());
+                    let event = ServerEvent::Diagnostic(diagnostic);
+                    let _ = self.event_queue.push(event);
+                }
             }
         }
+        for transition in limits_transitions {
+            let _ = self.publish_event(ServerEvent::LimitsTransition(transition));
+        }
+        let runtime = self
+            .packet_runtime
+            .get(&decoded_packet.identity)
+            .cloned()
+            .unwrap_or_default();
         let event = ServerEvent::TelemetryReceived(decoded_packet.clone());
-        let _ = self.event_queue.push(event);
+        let _ = self.publish_event(event);
         let limits_event =
             ServerEvent::LimitsChanged(decoded_packet.identity.clone(), runtime.clone());
-        let _ = self.event_queue.push(limits_event);
+        let _ = self.publish_event(limits_event);
         Ok(decoded_packet)
     }
 
@@ -573,6 +667,36 @@ impl ServerCoordinator {
         };
         let runtime = self.packet_runtime.entry(identity).or_default();
         mark_packet_stale(runtime);
+        Ok(())
+    }
+
+    pub fn mark_item_stale(
+        &mut self,
+        target: &str,
+        packet: &str,
+        item: &str,
+    ) -> Result<(), ServerError> {
+        let identity = PacketIdentity {
+            target: target.to_string(),
+            packet: packet.to_string(),
+            kind: cosmos_model::PacketKind::Telemetry,
+        };
+        let runtime = self.packet_runtime.entry(identity).or_default();
+        if let Some(state) = runtime.items.get_mut(&item.to_ascii_uppercase()) {
+            state.stale = true;
+            state.limits_state = LimitsState::Stale;
+        } else {
+            runtime
+                .items
+                .entry(item.to_ascii_uppercase())
+                .or_insert_with(cosmos_codec::ItemRuntimeState::default);
+            let state = runtime
+                .items
+                .get_mut(&item.to_ascii_uppercase())
+                .expect("item runtime state was inserted");
+            state.stale = true;
+            state.limits_state = LimitsState::Stale;
+        }
         Ok(())
     }
 
@@ -844,5 +968,73 @@ mod tests {
         assert!(events
             .iter()
             .any(|event| matches!(event, ServerEvent::TelemetryReceived(_))));
+    }
+
+    #[test]
+    fn packet_and_item_counters_and_limits_events_are_recorded() {
+        let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("corpus/fixtures/cosmos-4.5.2/demo");
+        let loaded = cosmos_model::load_project_model(&fixture);
+        let project = loaded.project.expect("demo project loads");
+        let mut coordinator = ServerCoordinator::new(Some(project), 64).unwrap();
+        let replay_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("corpus/golden/packet_logs/phase0.bin");
+        let mut replay =
+            PacketReplay::open(replay_path, cosmos_replay::ReplayTimingMode::Immediate, 4).unwrap();
+        replay
+            .handle_command(cosmos_replay::ReplayCommand::Start)
+            .unwrap();
+
+        let events = coordinator.poll_replay(&mut replay).unwrap();
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, ServerEvent::TelemetryReceived(_))));
+
+        assert!(coordinator
+            .packet_counters
+            .values()
+            .any(|count| *count == 1));
+        assert!(coordinator.item_counters.values().any(|count| *count >= 1));
+        assert!(coordinator
+            .packet_runtime
+            .values()
+            .any(|runtime| !runtime.items.is_empty()));
+    }
+
+    #[test]
+    fn stale_item_and_router_backpressure_are_explicit() {
+        let mut coordinator = ServerCoordinator::new(None, 1).unwrap();
+        coordinator
+            .mark_item_stale("INST", "HEALTH_STATUS", "TEMP1")
+            .unwrap();
+        let identity = PacketIdentity {
+            target: "INST".to_string(),
+            packet: "HEALTH_STATUS".to_string(),
+            kind: cosmos_model::PacketKind::Telemetry,
+        };
+        let runtime = coordinator.packet_runtime.get(&identity).unwrap();
+        assert!(runtime.items["TEMP1"].stale);
+        assert_eq!(runtime.items["TEMP1"].limits_state, LimitsState::Stale);
+
+        let mut router = ServerRouter::new("INST_ROUTER");
+        router.add_route("INST");
+        assert_eq!(router.route_count("INST"), 1);
+        router.duplicate_delivery = true;
+        router.add_route("INST");
+        assert_eq!(router.route_count("INST"), 1);
+        router.enabled = false;
+        assert_eq!(router.route_count("INST"), 0);
+
+        assert!(coordinator
+            .publish_event(ServerEvent::StateChanged(ServerState::Running))
+            .is_ok());
+        let second = coordinator.publish_event(ServerEvent::StateChanged(ServerState::Stopped));
+        assert!(second.is_err());
+        assert!(coordinator
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("backpressure")));
     }
 }
