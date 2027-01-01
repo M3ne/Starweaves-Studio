@@ -26,9 +26,16 @@ service or procedure dispatch yet:
 - The supervisor owns the direct child process, framed stdin/stdout, bounded
   reader/writer queues, bounded stderr tail, startup handshake, session-policy
   setup, timeouts, graceful shutdown, and restart entrypoint.
+- `ProcedureBridge` now maps typed procedure definitions, arguments, controls,
+  responses, callbacks, and ordered lifecycle/output events across the IPC
+  boundary. It validates procedure paths against the canonical project root.
+- Host callback dispatch is limited to typed interaction, command, telemetry,
+  and wait/check operations. Capability providers return typed outcomes, and
+  callback results are checked against the requested operation.
 - No Ruby service script currently implements the other side of the handshake,
   session-policy enforcement, or procedure execution. End-to-end startup and
-  shutdown have therefore not yet been verified.
+  shutdown, procedure execution, and control semantics therefore remain
+  unverified.
 - `cosmos-desktop` is also only a crate boundary. No desktop integration is
   required to implement this phase.
 - The Phase 2 codec preserves selected custom conversion and processor
@@ -187,6 +194,34 @@ range/hazard checks, telemetry reads, and wait/check expressions with an
 optional timeout. A callback expression is data, not a shell command; a host
 adapter must validate and dispatch it through a defined procedure/check API.
 
+### Procedure dispatch and host capabilities
+
+`cosmos-procedures::runner::ProcedureBridge` is the Rust-facing dispatcher.
+Callers supply a typed `ProcedureDefinition` and named `ProcedureArgument`
+values; the bridge validates source and procedure files under the canonical
+project root and translates them into the version 1 `StartProcedure` request.
+It generates stable run IDs, correlates start/control responses, validates
+per-run event sequences and state transitions, and returns callback requests
+and output/state/terminal events in the order received from the service.
+
+`ProcedureCapabilityProvider` receives only the typed callback enum: input,
+message box, prompt, command, telemetry, or wait/check. Its default behavior
+returns an explicit unsupported-operation diagnostic. Returned values are
+validated against the callback kind (including message-box choices and
+numeric/string input constraints) before the response is sent. No arbitrary
+shell, process, or generic filesystem callback is exposed; project file
+operations are unsupported until a specific typed capability is designed and
+accepted. The process-level `SessionPolicy` remains an additional service
+policy input, not an OS sandbox.
+
+Controls are sent as typed `Continue`, `Pause`, `Resume`, and `Stop` requests.
+The host rejects pause/resume/continue requests that do not match its observed
+run state; the peer must still implement cooperative safe points, manual-pause
+semantics, and idempotent stop. Those effects cannot be confirmed until a Ruby
+peer exists. Service failure events map their source location, error code,
+message, and Ruby backtrace into `ProcedureDiagnostic`; failures are never
+translated into successful completion.
+
 ### IPC contract version 1
 
 The typed Rust wire schema is in `cosmos-procedures::ipc`. Transport framing is
@@ -255,14 +290,14 @@ Rust supervisor.
 Tests cover disabled startup, project-root and environment validation, Ruby
 version parsing, frame bounds, and framing round trips. They do not yet exercise
 a real service handshake or process shutdown because the Ruby peer is not
-implemented. The supervisor owns the direct child process only; it does not
-provide process-tree containment or an OS sandbox.
+implemented. Runner tests cover value conversion, callback result validation,
+request/run correlation, ordered event sequencing, and source-located failure
+mapping. They do not prove execution of the checked-in Ruby procedures or
+service-side policy enforcement. The supervisor owns the direct child process
+only; it does not provide process-tree containment or an OS sandbox.
 
-Procedure-level request/response correlation, event and callback dispatch,
-cooperative run controls, and host-mediated capability enforcement remain
-future work. The Ruby service must enforce the session policy for its own
-operations; the Rust supervisor cannot impose that policy on an unimplemented
-peer.
+The Ruby service must enforce the session policy for its own operations; the
+Rust supervisor cannot impose that policy on an unimplemented peer.
 
 The host must not expose arbitrary shell commands or unrestricted filesystem
 access through callbacks. The process boundary and policy are not by

@@ -58,16 +58,16 @@
 
 ## 4. Execute representative procedures and callbacks
 
-- [ ] Dispatch selected existing project procedures through the bridge using
-  the typed Rust contract.
-- [ ] Deliver procedure callbacks and lifecycle/output events to Rust consumers
-  with stable run IDs and defined ordering.
-- [ ] Implement the accepted run, continue, pause, resume, and stop behavior;
-  document any operation unsupported by the representative Ruby procedures.
-- [ ] Define callback access to server operations and project resources through
-  explicit typed capabilities rather than unrestricted host access.
-- [ ] Preserve procedure source locations and surface Ruby exceptions and
-  backtraces as actionable diagnostics without success-shaped fallbacks.
+- [x] Add typed Rust dispatch for selected project procedure definitions and
+  arguments; end-to-end execution remains unverified until the Ruby peer exists.
+- [x] Deliver correlated responses, callbacks, and lifecycle/output events to
+  Rust consumers with stable run IDs and contiguous per-run event sequences.
+- [ ] Verify and complete run, continue, pause, resume, and stop behavior in the
+  Ruby peer; Rust validates applicable state and sends typed control requests.
+- [x] Define callback access through typed command, telemetry, wait/check, and
+  interaction operations; do not expose generic shell or filesystem calls.
+- [x] Preserve source locations and Ruby backtraces in typed failure
+  diagnostics without success-shaped fallbacks.
 
 ## 5. Integrate accepted Ruby extension points
 

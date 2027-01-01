@@ -11,6 +11,12 @@ pub struct ProcedureDefinition {
     pub location: SourceLocation,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProcedureArgument {
+    pub name: String,
+    pub value: ProcedureValue,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ProcedureId(String);
 
@@ -36,6 +42,9 @@ impl ProcedureRunId {
         &self.0
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ProcedureRequestId(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CallbackId(pub u64);
@@ -76,6 +85,7 @@ pub enum ProcedureDiagnosticCode {
     InvalidDefinition,
     UnsupportedOperation,
     CallbackRejected,
+    PermissionDenied,
     BridgeUnavailable,
     ProtocolFailure,
     ExecutionFailure,
@@ -175,10 +185,6 @@ pub enum ProcedureEventKind {
     Output {
         stream: ProcedureOutputStream,
         text: String,
-    },
-    CallbackRequested {
-        id: CallbackId,
-        callback: ProcedureCallback,
     },
     Completed,
     Failed(ProcedureDiagnostic),

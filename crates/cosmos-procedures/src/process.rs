@@ -75,6 +75,7 @@ pub enum BridgeProcessError {
     ReaderQueueSaturated,
     InputQueueSaturated,
     RequestIdExhausted,
+    RunIdExhausted,
     AlreadyRunning,
     NotRunning,
     ServiceRejected(BridgeError),
@@ -113,6 +114,7 @@ impl fmt::Display for BridgeProcessError {
             Self::RequestIdExhausted => {
                 formatter.write_str("Ruby bridge request IDs are exhausted")
             }
+            Self::RunIdExhausted => formatter.write_str("Ruby bridge run IDs are exhausted"),
             Self::AlreadyRunning => formatter.write_str("Ruby bridge is already running"),
             Self::NotRunning => formatter.write_str("Ruby bridge is not running"),
             Self::ServiceRejected(error) => {
