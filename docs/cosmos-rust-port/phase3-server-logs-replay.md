@@ -45,6 +45,12 @@ implementation crates are currently placeholders:
   Focused crate tests cover queue overflow, lifecycle transitions, missing
   project/model failures, routing, stale state, interface send overflow,
   receive polling, restart, and shutdown.
+- `cosmos-replay` now provides COSMOS4 packet-log metadata and record types,
+  create/append/close writers, cycle-size enforcement, a binary reader,
+  exact record offsets, SHA-256 and size summaries, and source-located
+  malformed/truncated/I/O diagnostics. Five packet-log tests cover the pinned
+  764-byte golden fixture, header/record layout, append behavior, truncation,
+  corrupt headers, cycle limits, and received-time validation.
 
 ## Established implementation boundary
 

@@ -47,18 +47,18 @@
 
 ## 3. Implement packet logs
 
-- [ ] Implement packet-log metadata and record types in `cosmos-replay`.
-- [ ] Implement the binary packet-log writer needed by the corpus fixture,
+- [x] Implement packet-log metadata and record types in `cosmos-replay`.
+- [x] Implement the binary packet-log writer needed by the corpus fixture,
   including fixed timestamps and configuration/hostname metadata.
-- [ ] Implement packet-log rotation, filenames, append mode, close behavior,
+- [x] Implement packet-log rotation, filenames, append mode, close behavior,
   and path/error handling required by server configuration.
-- [ ] Implement packet-log readers with exact record offsets, packet boundaries,
+- [x] Implement packet-log readers with exact record offsets, packet boundaries,
   target/packet names, raw buffers, receive times, and ordered iteration.
-- [ ] Preserve packet log size and hash compatibility for representative
+- [x] Preserve packet log size and hash compatibility for representative
   fixture-backed records or document exact intentional differences.
-- [ ] Add source-located diagnostics for invalid paths, malformed records,
+- [x] Add source-located diagnostics for invalid paths, malformed records,
   unsupported log types, truncation, checksum/hash mismatch, and I/O failures.
-- [ ] Add unit and integration tests for empty, partial, duplicate, appended,
+- [x] Add unit and integration tests for empty, partial, duplicate, appended,
   and corrupted log files.
 
 ## 4. Implement replay
