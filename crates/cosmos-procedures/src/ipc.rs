@@ -109,6 +109,9 @@ pub enum ServiceMessage {
     deny_unknown_fields
 )]
 pub enum HostRequest {
+    ConfigureSession {
+        policy: SessionPolicy,
+    },
     StartProcedure {
         run_id: String,
         procedure: ProcedureDescriptor,
@@ -141,6 +144,7 @@ pub enum ResponseOutcome {
     deny_unknown_fields
 )]
 pub enum HostResponse {
+    SessionConfigured,
     ProcedureStarted {
         run_id: String,
     },
@@ -149,6 +153,15 @@ pub enum HostResponse {
         state: ProcedureRunState,
     },
     ShutdownAccepted,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionPolicy {
+    pub project_root: String,
+    pub allowed_libraries: Vec<String>,
+    pub read_roots: Vec<String>,
+    pub write_roots: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

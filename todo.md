@@ -33,23 +33,28 @@
 - [x] Define the versioned IPC contract for startup/handshake, procedure
   requests, callbacks/events, responses, cancellation, and errors.
 - [x] Specify message framing, correlation IDs, version mismatch behavior,
-  bounded messages, and compatibility rules before implementing the transport;
-  transport framing and process I/O remain unimplemented.
+  bounded messages, and compatibility rules; implement bounded transport
+  framing and process I/O.
 - [x] Keep Rust procedure/server types independent of Ruby serialization,
   subprocess details, and desktop/UI types.
 
 ## 3. Implement opt-in bridge process ownership
 
-- [ ] Launch the Ruby compatibility process only when project configuration
-  explicitly enables it; never make normal Rust server startup depend on Ruby.
-- [ ] Validate the configured executable, runtime version, project root, and
-  allowed libraries before launch; report missing or denied inputs explicitly.
-- [ ] Own bridge startup, readiness, bounded input/output, cancellation,
-  timeouts, shutdown, exit status, and restart behavior from Rust.
-- [ ] Enforce the documented capability and path allowlists; do not treat the
-  bridge as an OS sandbox or grant arbitrary frontend shell/process access.
-- [ ] Return explicit diagnostics for protocol errors, process failures,
+- [x] Launch the Ruby compatibility process only when a `BridgeConfig` is
+  explicitly supplied; disabled configuration does not probe or spawn Ruby.
+- [x] Validate the configured executable, runtime version, project root, and
+  allowed paths before launch; report missing or denied inputs explicitly.
+- [x] Own startup, handshake/readiness, bounded framed I/O, timeout, shutdown,
+  exit-status reporting, and restart behavior from Rust.
+- [x] Canonicalize allowlisted libraries/read/write roots and pass a
+  project-relative `SessionPolicy` to the service; do not treat this policy as
+  an OS sandbox or grant arbitrary frontend shell/process access.
+- [ ] Enforce the policy in the Ruby service and every host-mediated
+  file/capability callback after those handlers exist.
+- [x] Return explicit diagnostics for protocol errors, process failures,
   unsupported features, and denied operations.
+- [ ] Verify successful and failed handshake, timeout, shutdown, and restart
+  behavior end-to-end when the Ruby peer service is implemented.
 
 ## 4. Execute representative procedures and callbacks
 

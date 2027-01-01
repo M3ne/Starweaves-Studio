@@ -13,12 +13,22 @@ replace a future Rust-native procedure runtime.
 
 ## Current status
 
-**Gate status:** Not started. Phase 3 is documented as complete for its
-fixture-backed server, packet-log, replay, and JSON API subset. Phase 4 has no
-procedure runner or Ruby bridge implementation yet:
+**Gate status:** In progress. Phase 3 is documented as complete for its
+fixture-backed server, packet-log, replay, and JSON API subset. Phase 4 now has
+typed procedure/IPC contracts and a Rust process supervisor, but no Ruby peer
+service or procedure dispatch yet:
 
-- `cosmos-procedures` contains only its crate-level module comment; it has no
-  procedure model, runner, IPC, or tests.
+- `cosmos-procedures` defines source-located procedure/domain types, a separate
+  versioned IPC schema, and an opt-in `RubyCompatSupervisor`.
+- The supervisor validates an explicit runtime executable, trusted bridge
+  entrypoint, project root, library/read/write roots, and filtered environment.
+  It probes the configured Ruby major/minor version before starting the service.
+- The supervisor owns the direct child process, framed stdin/stdout, bounded
+  reader/writer queues, bounded stderr tail, startup handshake, session-policy
+  setup, timeouts, graceful shutdown, and restart entrypoint.
+- No Ruby service script currently implements the other side of the handshake,
+  session-policy enforcement, or procedure execution. End-to-end startup and
+  shutdown have therefore not yet been verified.
 - `cosmos-desktop` is also only a crate boundary. No desktop integration is
   required to implement this phase.
 - The Phase 2 codec preserves selected custom conversion and processor
@@ -180,7 +190,7 @@ adapter must validate and dispatch it through a defined procedure/check API.
 ### IPC contract version 1
 
 The typed Rust wire schema is in `cosmos-procedures::ipc`. Transport framing is
-specified here but is not implemented by this phase's contract types:
+implemented by `cosmos-procedures::process`:
 
 - Each frame is UTF-8 JSON preceded by a four-byte unsigned big-endian byte
   length. The length excludes the prefix and must be between 1 and
@@ -191,6 +201,9 @@ specified here but is not implemented by this phase's contract types:
   highest mutually supported version or sends `HandshakeRejected`; version 1
   is the only version defined now. No procedure request is valid before a
   successful handshake.
+- After the handshake, the host sends `ConfigureSession` with project-relative
+  library/read/write roots and requires a matching `SessionConfigured`
+  response before returning a running supervisor.
 - Every later host and service envelope carries the selected protocol version.
   A mismatch terminates the protocol session; the host must not retry using an
   implicit or downgraded version.
@@ -223,20 +236,33 @@ specified here but is not implemented by this phase's contract types:
   additive compatibility is implied. Timeouts are host policy and cannot
   increase the frame-size limit.
 
-JSON shape/round-trip tests cover handshake tags, event identity and sequence,
-error context, and rejection of unknown struct fields. They do not implement
-framing, version negotiation, process I/O, or the supervisor.
+The host launches only an explicitly configured executable and entrypoint,
+without a shell and with inherited environment cleared. Both paths must be
+absolute existing files outside the project root. It validates the runtime
+through a timed `--version` probe and requires the `ruby` version marker.
+Runtime version must match the configured major/minor pair and the service's
+handshake report. `RUBYOPT` and `RUBYLIB` are rejected from the explicit
+environment to prevent injecting startup code or load paths.
 
-The process supervisor still needs to implement and enforce:
+Stdout is reserved for framed protocol messages. A dedicated reader applies
+the frame-size limit before allocating, and its 32-frame queue fails closed
+when saturated. A writer thread has a one-frame bounded queue and per-write
+timeout. Stderr is drained continuously while retaining only a 64 KiB tail.
+`RubyCompatSupervisor::start` returns without probing or spawning when no
+explicit `BridgeConfig` is supplied; `restart` and `shutdown` are owned by the
+Rust supervisor.
 
-- Explicit opt-in and pre-launch validation of the configured runtime and
-  project policy.
-- Request/event/callback dispatch using the version 1 contract, including
-  bounded queues and host-configured timeouts.
-- Cooperative stop, host shutdown, process exit handling, and diagnostics for
-  failures that prevent a terminal event.
-- Enforcement of project-root and library capabilities for host-mediated
-  operations.
+Tests cover disabled startup, project-root and environment validation, Ruby
+version parsing, frame bounds, and framing round trips. They do not yet exercise
+a real service handshake or process shutdown because the Ruby peer is not
+implemented. The supervisor owns the direct child process only; it does not
+provide process-tree containment or an OS sandbox.
+
+Procedure-level request/response correlation, event and callback dispatch,
+cooperative run controls, and host-mediated capability enforcement remain
+future work. The Ruby service must enforce the session policy for its own
+operations; the Rust supervisor cannot impose that policy on an unimplemented
+peer.
 
 The host must not expose arbitrary shell commands or unrestricted filesystem
 access through callbacks. The process boundary and policy are not by
