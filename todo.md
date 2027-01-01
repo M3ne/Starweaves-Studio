@@ -9,16 +9,21 @@
 
 ## 1. Establish the compatibility boundary and acceptance inputs
 
-- [ ] Inventory representative project procedures, callbacks, project libraries,
-  and Ruby extension classes that cannot be handled by the Rust core.
-- [ ] Classify each candidate as Rust-native, bridge-backed for Phase 4, or
-  explicitly unsupported; include custom conversions, processors, limits
-  responses, and interface classes only where project evidence requires them.
-- [ ] Define representative procedure acceptance cases and expected observable
-  results, using the pinned COSMOS 4.5.2 reference where runnable.
-- [ ] Define project opt-in configuration, Ruby runtime/version requirements,
-  process permissions, approved project paths, and actionable failure behavior.
-- [ ] Keep Phase 4 procedure execution separate from Tauri/React and Qt tool
+- [x] Inventory the demo fixture's five procedures and six Ruby extension or
+  library files; note that the install fixture has no procedure source.
+- [x] Classify procedure execution, interactive callbacks, custom limits
+  responses, simulator/interface classes, server extensions, UI components,
+  built-in processors/conversions, and generic Ruby conversion bodies.
+- [x] Define representative collect, clear, callback-sequence, and exception
+  acceptance inputs with observable expected results.
+- [ ] Capture Ruby reference results for those cases when a
+  procedure-capable pinned baseline is available. The current Phase 0 runner
+  does not execute project procedures, so source-derived expectations are not
+  differential verification.
+- [x] Define the proposed Rust-host opt-in policy, Ruby 2.5 compatibility
+  target, executable/dependency validation, process environment, approved
+  roots, and explicit limitations of application-level allowlists.
+- [x] Keep Phase 4 procedure execution separate from Tauri/React and Qt tool
   replacement.
 
 ## 2. Define typed procedure and bridge contracts

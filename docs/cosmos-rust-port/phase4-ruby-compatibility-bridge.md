@@ -24,14 +24,109 @@ procedure runner or Ruby bridge implementation yet:
 - The Phase 2 codec preserves selected custom conversion and processor
   declarations and returns explicit bridge-required errors for unsupported
   custom behavior. No bridge currently handles those calls.
-- The Phase 1/2 fixtures and corpus provide configuration/model coverage, but
-  no Phase 4 procedure execution cases or bridge protocol fixtures.
+- The checked-in demo configuration includes five Ruby procedure files and six
+  Ruby extension/library files. The install fixture declares a procedures path
+  but contains no procedure source files.
+- The corpus has no procedure execution golden records or bridge protocol
+  fixtures. Existing model snapshots compare declarations, not Ruby procedure
+  or extension runtime behavior.
 - The repository includes a pinned COSMOS 4.5.2 baseline workflow for corpus
   generation; this is not itself a Ruby compatibility service.
 
-Consequently, representative procedures, their callback expectations, and
-project-specific library requirements still need to be inventoried before
-implementation scope can be claimed.
+The first-pass inventory below defines candidate acceptance inputs. Reference
+outputs still need to be captured with a procedure-capable pinned baseline;
+the existing `phase0/run.ps1` only regenerates the currently defined corpus and
+does not run project procedures.
+
+## First-pass inventory and classification
+
+The inventory is from `corpus/fixtures/cosmos-4.5.2/demo`, a copied project
+configuration tree rather than a full COSMOS source checkout. It is evidence
+for this fixture, not a complete inventory of arbitrary user projects.
+
+| Fixture behavior | Evidence | Classification and initial boundary |
+| --- | --- | --- |
+| Procedure command/telemetry checks | `INST/procedures/checks.rb` and `disconnect.rb` call command variants, telemetry checks, waits, tolerance checks, and packet checks. | **Bridge-backed.** Accept a small, explicit smoke subset of procedure APIs first; do not claim every helper in these files is supported. |
+| Procedure helpers | `INST/procedures/utilities/collect.rb` and `utilities/clear.rb` call `tlm`, `cmd`, and `wait_check`; top-level `collect.rb` loads them. | **Bridge-backed.** These provide deterministic command/telemetry acceptance cases against a controlled target. |
+| Interactive procedure calls | Top-level `INST/procedures/collect.rb` calls `ask`, `ask_string`, `message_box`, and `prompt`. | **Bridge callback contract; UI presentation deferred.** Exercise responses with a deterministic test callback provider. Actual dialogs and prompt UI belong to the workbench phase. |
+| Custom limits response | `INST/lib/example_limits_response.rb` sends `COLLECT` for `RED_HIGH` and `CLEAR` for `RED_LOW`. | **Bridge candidate.** Include only with a focused callback/command acceptance case; keep limits state and command validation in Rust. |
+| Custom simulated target | `INST/lib/sim_inst.rb` updates telemetry for `COLLECT`/`CLEAR`, reads project data files, and owns a background panel thread. | **Bridge candidate, outside the initial procedure gate.** Its file/thread behavior is broader than the deterministic collect/clear contract; no parity claim until separately inventoried and tested. |
+| Custom network interfaces | `EXAMPLE/lib/example_interface.rb` subclasses a TCP client interface; `TEMPLATED/lib/templated_interface.rb` starts a polling thread and sends commands. | **Bridge candidates, outside the initial procedure gate.** Network, thread, reconnect, and shutdown behavior need separate acceptance cases. |
+| Limits-groups background task | `SYSTEM/lib/limits_groups.rb` evaluates telemetry and runs `Proc` callbacks that enable/disable a limits group. | **Bridge candidate, outside the initial procedure gate.** Treat as a server extension, not a procedure callback; require explicit lifecycle and ordering tests before support. |
+| Data viewer component | `INST/lib/inst_dump_component.rb` subclasses a GUI data-viewer component and buffers formatted packet text. | **Unsupported in Phase 4.** This is a desktop/UI extension and belongs to later workbench migration. |
+| Built-in codec/runtime behavior | Fixture references include named time/processor conversions and statistics/watermark processors; the Phase 2 Rust implementation already covers the accepted built-in subset. | **Rust-native where Phase 2 documents support.** Do not route these through Ruby merely because the legacy declaration names a Ruby class. |
+| Generic Ruby conversion bodies | Table Manager fixture definitions contain generic write-conversion blocks. | **Bridge candidate only if a concrete runtime acceptance case requires execution.** The model currently preserves source; it does not execute arbitrary bodies. |
+
+This leaves the bridge's first procedure milestone centered on the `INST`
+procedure files and typed command/telemetry/check callbacks. It does not imply
+support for every project library, desktop callback, or Ruby extension in the
+fixture.
+
+## Proposed acceptance inputs
+
+These are observable expectations derived from the checked-in procedure and
+target definitions; they are not yet Ruby-generated goldens:
+
+1. **Collect utility:** Start with `INST HEALTH_STATUS COLLECTS == n`. Run
+   `utilities/collect.rb` with `NORMAL`, duration `1`, and no clear. Expect one
+   `INST COLLECT` command, successful `wait_check`, count `n + 1`, and telemetry
+   values `COLLECT_TYPE == NORMAL` and `DURATION == 1`.
+2. **Clear utility:** Start with a positive collect count. Run
+   `utilities/clear.rb`. Expect one `INST CLEAR`, successful wait, and final
+   count `0`.
+3. **Callback sequence:** Run top-level `collect.rb` with a scripted callback
+   provider returning a numeric `ask` result, a string `ask_string` result,
+   one of the permitted `message_box` choices, and successful `prompt`
+   acknowledgements. Expect the callback requests in source order, one NORMAL
+   and one SPECIAL collect, the requested final clear, and final count `0`.
+   This checks the IPC callback contract only; it does not claim a UI exists.
+4. **Failure propagation:** Use a test-only procedure that emits output and
+   then raises a known exception. Expect the output event before a failed run
+   result with the procedure path/line and Ruby exception context; do not
+   report completion or success.
+5. **Optional limits-response candidate:** If selected for Phase 4, drive the
+   example item to `RED_HIGH` and `RED_LOW` and verify the corresponding
+   command requests (`COLLECT` NORMAL/5 and `CLEAR`) through the typed server
+   boundary. This candidate is not required by the initial procedure gate.
+
+Run these cases against the pinned COSMOS 4.5.2 procedure runner when a
+procedure-capable baseline is available. The current Phase 0 corpus does not
+contain their results, so source-derived expectations must not be presented as
+Ruby differential verification.
+
+## Proposed opt-in and process policy
+
+There is no bridge configuration in the repository today. The proposed
+contract is a Rust-host-owned per-project bridge policy, not a new keyword in
+legacy `system.txt` or `target.txt`:
+
+- `enabled` defaults to `false`; neither project discovery nor environment
+  variables implicitly enable Ruby.
+- Opt-in names an explicit Ruby executable/runtime and the pinned
+  COSMOS-compatible dependency environment. Ruby 2.5 is the baseline
+  compatibility target documented for the corpus; exact executable and bundle
+  requirements must be validated before launch. Do not silently use whichever
+  `ruby` happens to be on `PATH`.
+- The host resolves the project root and explicit library allowlist. Paths
+  passed through host callbacks must canonicalize under approved roots;
+  symlink/reparse-point escapes are rejected. The initial acceptance cases
+  need no writes, so their write-root set is empty.
+- Legacy COSMOS access declarations such as the demo target's
+  `ALLOW_ACCESS ALL` are not bridge process permissions and must not widen the
+  Rust-host policy.
+- Launch as the invoking user without elevation, with an explicit working
+  directory and a minimal environment. Do not forward credentials or arbitrary
+  inherited environment variables.
+- Bridge RPC exposes typed operations only; it must not provide a generic
+  shell/process command. Unsupported capabilities and paths produce explicit
+  denials.
+
+These checks constrain Rust-mediated operations, not arbitrary Ruby code:
+running a Ruby procedure under the same OS account does not prevent that code
+from directly using Ruby file or process APIs. Treat project code as trusted
+only after explicit opt-in and warning. Do not claim safe execution of
+untrusted Ruby, or a full filesystem/process sandbox, until a separately
+verified platform enforcement boundary is designed.
 
 ## Scope and boundaries
 
