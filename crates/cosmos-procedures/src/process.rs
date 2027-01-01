@@ -76,6 +76,7 @@ pub enum BridgeProcessError {
     InputQueueSaturated,
     RequestIdExhausted,
     RunIdExhausted,
+    ExtensionNotAllowlisted(String),
     AlreadyRunning,
     NotRunning,
     ServiceRejected(BridgeError),
@@ -115,6 +116,12 @@ impl fmt::Display for BridgeProcessError {
                 formatter.write_str("Ruby bridge request IDs are exhausted")
             }
             Self::RunIdExhausted => formatter.write_str("Ruby bridge run IDs are exhausted"),
+            Self::ExtensionNotAllowlisted(class_name) => {
+                write!(
+                    formatter,
+                    "Ruby extension class {class_name:?} is not allowlisted"
+                )
+            }
             Self::AlreadyRunning => formatter.write_str("Ruby bridge is already running"),
             Self::NotRunning => formatter.write_str("Ruby bridge is not running"),
             Self::ServiceRejected(error) => {

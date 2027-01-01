@@ -15,8 +15,8 @@ replace a future Rust-native procedure runtime.
 
 **Gate status:** In progress. Phase 3 is documented as complete for its
 fixture-backed server, packet-log, replay, and JSON API subset. Phase 4 now has
-typed procedure/IPC contracts and a Rust process supervisor, but no Ruby peer
-service or procedure dispatch yet:
+typed procedure/IPC contracts, a Rust process supervisor, and host-side
+procedure/limits-response dispatch, but no Ruby peer service:
 
 - `cosmos-procedures` defines source-located procedure/domain types, a separate
   versioned IPC schema, and an opt-in `RubyCompatSupervisor`.
@@ -29,18 +29,22 @@ service or procedure dispatch yet:
 - `ProcedureBridge` now maps typed procedure definitions, arguments, controls,
   responses, callbacks, and ordered lifecycle/output events across the IPC
   boundary. It validates procedure paths against the canonical project root.
+- The protocol-v2 extension route accepts only the explicitly registered
+  `example_limits_response.rb` class, and only when its library is included in
+  the bridge's project library allowlist. It carries the original definition,
+  transition context, result, and error boundary.
 - Host callback dispatch is limited to typed interaction, command, telemetry,
   and wait/check operations. Capability providers return typed outcomes, and
   callback results are checked against the requested operation.
 - No Ruby service script currently implements the other side of the handshake,
-  session-policy enforcement, or procedure execution. End-to-end startup and
-  shutdown, procedure execution, and control semantics therefore remain
-  unverified.
+  session-policy enforcement, procedure execution, or limits-response
+  invocation. End-to-end startup/shutdown, procedures, limits responses, and
+  control semantics therefore remain unverified.
 - `cosmos-desktop` is also only a crate boundary. No desktop integration is
   required to implement this phase.
 - The Phase 2 codec preserves selected custom conversion and processor
   declarations and returns explicit bridge-required errors for unsupported
-  custom behavior. No bridge currently handles those calls.
+  custom behavior. Those classes are not accepted by this work package.
 - The checked-in demo configuration includes five Ruby procedure files and six
   Ruby extension/library files. The install fixture declares a procedures path
   but contains no procedure source files.
@@ -66,7 +70,7 @@ for this fixture, not a complete inventory of arbitrary user projects.
 | Procedure command/telemetry checks | `INST/procedures/checks.rb` and `disconnect.rb` call command variants, telemetry checks, waits, tolerance checks, and packet checks. | **Bridge-backed.** Accept a small, explicit smoke subset of procedure APIs first; do not claim every helper in these files is supported. |
 | Procedure helpers | `INST/procedures/utilities/collect.rb` and `utilities/clear.rb` call `tlm`, `cmd`, and `wait_check`; top-level `collect.rb` loads them. | **Bridge-backed.** These provide deterministic command/telemetry acceptance cases against a controlled target. |
 | Interactive procedure calls | Top-level `INST/procedures/collect.rb` calls `ask`, `ask_string`, `message_box`, and `prompt`. | **Bridge callback contract; UI presentation deferred.** Exercise responses with a deterministic test callback provider. Actual dialogs and prompt UI belong to the workbench phase. |
-| Custom limits response | `INST/lib/example_limits_response.rb` sends `COLLECT` for `RED_HIGH` and `CLEAR` for `RED_LOW`. | **Bridge candidate.** Include only with a focused callback/command acceptance case; keep limits state and command validation in Rust. |
+| Custom limits response | `INST/lib/example_limits_response.rb` sends `COLLECT` for `RED_HIGH` and `CLEAR` for `RED_LOW`. | **Accepted limited route.** Only this exact class can be explicitly registered; Rust owns limits transitions and command validation, while the Ruby call can request typed command callbacks. |
 | Custom simulated target | `INST/lib/sim_inst.rb` updates telemetry for `COLLECT`/`CLEAR`, reads project data files, and owns a background panel thread. | **Bridge candidate, outside the initial procedure gate.** Its file/thread behavior is broader than the deterministic collect/clear contract; no parity claim until separately inventoried and tested. |
 | Custom network interfaces | `EXAMPLE/lib/example_interface.rb` subclasses a TCP client interface; `TEMPLATED/lib/templated_interface.rb` starts a polling thread and sends commands. | **Bridge candidates, outside the initial procedure gate.** Network, thread, reconnect, and shutdown behavior need separate acceptance cases. |
 | Limits-groups background task | `SYSTEM/lib/limits_groups.rb` evaluates telemetry and runs `Proc` callbacks that enable/disable a limits group. | **Bridge candidate, outside the initial procedure gate.** Treat as a server extension, not a procedure callback; require explicit lifecycle and ordering tests before support. |
@@ -101,10 +105,11 @@ target definitions; they are not yet Ruby-generated goldens:
    then raises a known exception. Expect the output event before a failed run
    result with the procedure path/line and Ruby exception context; do not
    report completion or success.
-5. **Optional limits-response candidate:** If selected for Phase 4, drive the
-   example item to `RED_HIGH` and `RED_LOW` and verify the corresponding
-   command requests (`COLLECT` NORMAL/5 and `CLEAR`) through the typed server
-   boundary. This candidate is not required by the initial procedure gate.
+5. **Accepted limits-response adapter:** Drive the example item to `RED_HIGH`
+   and `RED_LOW` and verify the corresponding command requests (`COLLECT`
+   NORMAL/5 and `CLEAR`) through the typed server boundary. Other limits states
+   are no-ops; exact Ruby output and command behavior still need peer-backed
+   verification.
 
 Run these cases against the pinned COSMOS 4.5.2 procedure runner when a
 procedure-capable baseline is available. The current Phase 0 corpus does not
@@ -199,7 +204,7 @@ adapter must validate and dispatch it through a defined procedure/check API.
 `cosmos-procedures::runner::ProcedureBridge` is the Rust-facing dispatcher.
 Callers supply a typed `ProcedureDefinition` and named `ProcedureArgument`
 values; the bridge validates source and procedure files under the canonical
-project root and translates them into the version 1 `StartProcedure` request.
+project root and translates them into the version 2 `StartProcedure` request.
 It generates stable run IDs, correlates start/control responses, validates
 per-run event sequences and state transitions, and returns callback requests
 and output/state/terminal events in the order received from the service.
@@ -222,7 +227,29 @@ peer exists. Service failure events map their source location, error code,
 message, and Ruby backtrace into `ProcedureDiagnostic`; failures are never
 translated into successful completion.
 
-### IPC contract version 1
+### Limits-response adapter
+
+The only extension class accepted by this work package is the fixture's
+`example_limits_response.rb`. The allowlist key is the exact string from the
+`LIMITS_RESPONSE` declaration (the filename in this fixture), not a globally
+selectable Ruby constant. A host must register that key and source library
+before bridge startup; the source file must also be in
+`BridgeConfig.allowed_libraries`. The request carries the declaration string,
+original arguments, declaration source location, and a typed context
+containing target/packet/item, previous/current limits states, and value.
+
+The host adapter should call `invoke_limits_response` for a changed transition
+to `RED_HIGH` or `RED_LOW`. Other states and unchanged states are no-ops,
+matching the fixture implementation. The Ruby method can request its `COLLECT`
+or `CLEAR` operation only through the typed command callback and its existing
+range/hazard-check flags. Its return value is preserved as a typed result;
+Ruby exceptions and backtraces remain explicit response errors. The method is
+bridge-ready, but no current server/app call site invokes it automatically:
+`cosmos-server` remains bridge-agnostic, and the Ruby peer is still absent.
+Custom conversions, processors, and interface classes remain unsupported
+unless separately accepted and allowlisted.
+
+### IPC contract version 2
 
 The typed Rust wire schema is in `cosmos-procedures::ipc`. Transport framing is
 implemented by `cosmos-procedures::process`:
@@ -233,8 +260,8 @@ implemented by `cosmos-procedures::process`:
   the body. Empty or oversized frames are rejected.
 - The first framed exchange is `HostHello` / `ServiceHello`. The host advertises
   supported protocol versions and a session ID. The service selects the
-  highest mutually supported version or sends `HandshakeRejected`; version 1
-  is the only version defined now. No procedure request is valid before a
+  highest mutually supported version or sends `HandshakeRejected`; version 2
+  is the only version defined now. No request is valid before a
   successful handshake.
 - After the handshake, the host sends `ConfigureSession` with project-relative
   library/read/write roots and requires a matching `SessionConfigured`
@@ -266,7 +293,11 @@ implemented by `cosmos-procedures::process`:
 - Callback values use tagged scalar/array/object forms. NaN and positive or
   negative infinity use explicit tagged values instead of non-standard JSON
   number tokens.
-- Version 1 rejects unknown fields and unknown enum variants. A change to a
+- `InvokeLimitsResponse` is the only extension request. It carries an exact
+  class name, allowlisted library path, declared arguments, source location,
+  and typed transition context; `LimitsResponseCompleted` carries its typed
+  result. Runtime errors use the normal rejected-response boundary.
+- Version 2 rejects unknown fields and unknown enum variants. A change to a
   required shape or enum requires a new protocol version; no unversioned
   additive compatibility is implied. Timeouts are host policy and cannot
   increase the frame-size limit.

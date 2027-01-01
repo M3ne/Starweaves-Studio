@@ -71,14 +71,15 @@
 
 ## 5. Integrate accepted Ruby extension points
 
-- [ ] Route only inventoried and allowlisted custom conversions, processors,
-  limits responses, or interface implementations through the bridge.
-- [ ] Preserve each extension's class name, arguments, source location, and
-  runtime result/error boundary across IPC.
-- [ ] Ensure unsupported or unallowlisted classes fail explicitly and do not
-  silently substitute Rust defaults.
-- [ ] Keep bridge-specific execution out of `cosmos-codec`, `cosmos-transport`,
-  and other core crates; use typed adapter boundaries.
+- [x] Add an explicit allowlisted route for the inventoried
+  `example_limits_response.rb`; do not automatically enable other conversions,
+  processors, or interface classes.
+- [x] Preserve the limits-response class name, library path, arguments, source
+  location, transition context, runtime result, and typed errors across IPC.
+- [x] Reject unallowlisted response classes explicitly; keep unsupported named
+  conversions, processors, and interface classes from silently using defaults.
+- [x] Keep extension IPC and dispatch in `cosmos-procedures`; leave
+  `cosmos-codec`, `cosmos-server`, and `cosmos-transport` bridge-agnostic.
 
 ## 6. Verify bridge behavior and document compatibility
 

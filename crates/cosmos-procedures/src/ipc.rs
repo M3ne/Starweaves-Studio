@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub const IPC_PROTOCOL_VERSION: u16 = 1;
+pub const IPC_PROTOCOL_VERSION: u16 = 2;
 pub const MAX_FRAME_SIZE_BYTES: usize = 1_048_576;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +117,11 @@ pub enum HostRequest {
         procedure: ProcedureDescriptor,
         arguments: Vec<NamedValue>,
     },
+    InvokeLimitsResponse {
+        run_id: String,
+        extension: LimitsResponseDescriptor,
+        context: LimitsResponseContext,
+    },
     ControlProcedure {
         run_id: String,
         control: ProcedureControl,
@@ -147,6 +152,11 @@ pub enum HostResponse {
     SessionConfigured,
     ProcedureStarted {
         run_id: String,
+    },
+    LimitsResponseCompleted {
+        run_id: String,
+        class_name: String,
+        result: IpcValue,
     },
     ControlAccepted {
         run_id: String,
@@ -294,6 +304,39 @@ pub struct ProcedureDescriptor {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct LimitsResponseDescriptor {
+    pub class_name: String,
+    pub library_path: String,
+    pub arguments: Vec<String>,
+    pub location: WireSourceLocation,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LimitState {
+    Blue,
+    Green,
+    YellowLow,
+    YellowHigh,
+    RedLow,
+    RedHigh,
+    Stale,
+    Disabled,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LimitsResponseContext {
+    pub target: String,
+    pub packet: String,
+    pub item: String,
+    pub previous_state: LimitState,
+    pub current_state: LimitState,
+    pub value: Option<IpcValue>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WireSourceLocation {
     pub path: String,
     pub line: u32,
@@ -376,7 +419,10 @@ mod tests {
 
         let value = serde_json::to_value(&frame).expect("frame should serialize");
         assert_eq!(value["frame"], "host_hello");
-        assert_eq!(value["body"]["supported_protocol_versions"][0], 1);
+        assert_eq!(
+            value["body"]["supported_protocol_versions"][0],
+            IPC_PROTOCOL_VERSION
+        );
         assert_eq!(
             serde_json::from_value::<BridgeFrame>(value).expect("frame should deserialize"),
             frame
@@ -407,6 +453,48 @@ mod tests {
         );
         assert_eq!(
             serde_json::from_value::<BridgeFrame>(value).expect("frame should deserialize"),
+            frame
+        );
+    }
+
+    #[test]
+    fn limits_response_invocation_preserves_allowlisted_extension_context() {
+        let frame = BridgeFrame::HostMessage(HostEnvelope {
+            protocol_version: IPC_PROTOCOL_VERSION,
+            message: HostMessage::Request {
+                request_id: RequestId(9),
+                request: HostRequest::InvokeLimitsResponse {
+                    run_id: "limits-1".to_owned(),
+                    extension: LimitsResponseDescriptor {
+                        class_name: "example_limits_response.rb".to_owned(),
+                        library_path: "targets/INST/lib/example_limits_response.rb".to_owned(),
+                        arguments: vec!["custom option".to_owned()],
+                        location: WireSourceLocation {
+                            path: "targets/INST/cmd_tlm/inst_tlm.txt".to_owned(),
+                            line: 11,
+                            column: 5,
+                        },
+                    },
+                    context: LimitsResponseContext {
+                        target: "INST".to_owned(),
+                        packet: "HEALTH_STATUS".to_owned(),
+                        item: "TEMP1".to_owned(),
+                        previous_state: LimitState::YellowHigh,
+                        current_state: LimitState::RedHigh,
+                        value: Some(IpcValue::Number(86.0)),
+                    },
+                },
+            },
+        });
+
+        let encoded = serde_json::to_value(&frame).expect("frame should serialize");
+        assert_eq!(encoded["body"]["protocol_version"], IPC_PROTOCOL_VERSION);
+        assert_eq!(
+            encoded["body"]["message"]["body"]["request"]["type"],
+            "invoke_limits_response"
+        );
+        assert_eq!(
+            serde_json::from_value::<BridgeFrame>(encoded).expect("frame should deserialize"),
             frame
         );
     }

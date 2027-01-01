@@ -6,16 +6,17 @@ use std::{
 use crate::{
     ipc::{
         self, BridgeError, BridgeErrorCode, CallbackOperation, HostRequest, HostResponse, IpcValue,
-        NamedValue, ProcedureDescriptor, RequestId, ResponseOutcome, ServiceMessage,
-        WireSourceLocation,
+        LimitState, LimitsResponseContext, LimitsResponseDescriptor, NamedValue,
+        ProcedureDescriptor, RequestId, ResponseOutcome, ServiceMessage, WireSourceLocation,
     },
     model::{
         CallbackId, ProcedureArgument, ProcedureCallback, ProcedureCallbackOutcome,
         ProcedureCommand, ProcedureCommandChecks, ProcedureControl, ProcedureDefinition,
         ProcedureDiagnostic, ProcedureDiagnosticCode, ProcedureEvent, ProcedureEventKind,
-        ProcedureInputKind, ProcedureOutputStream, ProcedureRequestId, ProcedureRunId,
-        ProcedureRunState, ProcedureTelemetryRepresentation, ProcedureTelemetrySelector,
-        ProcedureValue,
+        ProcedureInputKind, ProcedureLimitState, ProcedureLimitsResponseContext,
+        ProcedureLimitsResponseDefinition, ProcedureOutputStream, ProcedureRequestId,
+        ProcedureRunId, ProcedureRunState, ProcedureTelemetryRepresentation,
+        ProcedureTelemetrySelector, ProcedureValue,
     },
     process::{BridgeConfig, BridgeProcessError, RubyCompatSupervisor},
 };
@@ -46,6 +47,11 @@ pub enum ProcedureResponse {
         run_id: ProcedureRunId,
         state: ProcedureRunState,
     },
+    LimitsResponseCompleted {
+        run_id: ProcedureRunId,
+        class_name: String,
+        result: ProcedureValue,
+    },
     Rejected(ProcedureDiagnostic),
 }
 
@@ -53,12 +59,17 @@ pub enum ProcedureResponse {
 enum PendingRequest {
     Start(ProcedureRunId),
     Control(ProcedureRunId),
+    LimitsResponse {
+        run_id: ProcedureRunId,
+        class_name: String,
+    },
 }
 
 #[derive(Debug)]
 struct RunProgress {
     last_sequence: u64,
     state: ProcedureRunState,
+    supports_controls: bool,
     callback_ids: HashSet<u64>,
 }
 
@@ -66,6 +77,8 @@ pub struct ProcedureBridge {
     supervisor: RubyCompatSupervisor,
     project_root: Option<PathBuf>,
     next_run_id: u64,
+    configured_libraries: Vec<PathBuf>,
+    allowed_limits_responses: HashMap<String, String>,
     pending_requests: HashMap<RequestId, PendingRequest>,
     runs: HashMap<ProcedureRunId, RunProgress>,
     pending_callbacks: HashSet<(ProcedureRunId, CallbackId)>,
@@ -73,10 +86,17 @@ pub struct ProcedureBridge {
 
 impl ProcedureBridge {
     pub fn new(config: Option<BridgeConfig>) -> Self {
+        let project_root = config.as_ref().map(|config| config.project_root.clone());
+        let configured_libraries = config
+            .as_ref()
+            .map(|config| config.allowed_libraries.clone())
+            .unwrap_or_default();
         Self {
             supervisor: RubyCompatSupervisor::new(config.clone()),
-            project_root: config.map(|config| config.project_root),
+            project_root,
             next_run_id: 1,
+            configured_libraries,
+            allowed_limits_responses: HashMap::new(),
             pending_requests: HashMap::new(),
             runs: HashMap::new(),
             pending_callbacks: HashSet::new(),
@@ -101,6 +121,145 @@ impl ProcedureBridge {
         let result = self.supervisor.shutdown();
         self.clear_session_state();
         result
+    }
+
+    pub fn allow_limits_response(
+        &mut self,
+        class_name: impl Into<String>,
+        library_path: impl AsRef<Path>,
+    ) -> Result<(), BridgeProcessError> {
+        if self.supervisor.is_running() {
+            return Err(BridgeProcessError::InvalidConfiguration(
+                "limits-response allowlist must be configured before bridge startup".to_owned(),
+            ));
+        }
+        let class_name = class_name.into();
+        if class_name.trim().is_empty() {
+            return Err(BridgeProcessError::InvalidConfiguration(
+                "limits-response class name must not be empty".to_owned(),
+            ));
+        }
+        if self.allowed_limits_responses.contains_key(&class_name) {
+            return Err(BridgeProcessError::InvalidConfiguration(format!(
+                "limits-response class {class_name:?} is already registered"
+            )));
+        }
+
+        let project_root = self.project_root()?;
+        let relative_path = project_relative_file(
+            &project_root,
+            library_path.as_ref(),
+            "limits-response library",
+        )?;
+        let canonical_path = project_root.join(&relative_path);
+        let configured = self
+            .configured_libraries
+            .iter()
+            .map(|path| {
+                path.canonicalize().map_err(|error| {
+                    BridgeProcessError::InvalidConfiguration(format!(
+                        "cannot resolve configured bridge library {}: {error}",
+                        path.display()
+                    ))
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if !configured.contains(&canonical_path) {
+            return Err(BridgeProcessError::InvalidConfiguration(format!(
+                "limits-response library {} is not in the bridge library allowlist",
+                canonical_path.display()
+            )));
+        }
+        self.allowed_limits_responses
+            .insert(class_name, relative_path);
+        Ok(())
+    }
+
+    pub fn invoke_limits_response(
+        &mut self,
+        definition: &ProcedureLimitsResponseDefinition,
+        context: ProcedureLimitsResponseContext,
+    ) -> Result<Option<(ProcedureRunId, ProcedureRequestId)>, BridgeProcessError> {
+        let project_root = self.project_root()?;
+        let registered_library_path = self
+            .allowed_limits_responses
+            .get(&definition.class_name)
+            .ok_or_else(|| {
+                BridgeProcessError::ExtensionNotAllowlisted(definition.class_name.clone())
+            })?;
+        if context.target.trim().is_empty()
+            || context.packet.trim().is_empty()
+            || context.item.trim().is_empty()
+        {
+            return Err(protocol_error(
+                "limits-response context target, packet, and item must not be empty",
+            ));
+        }
+        let library_path = project_relative_file(
+            &project_root,
+            Path::new(registered_library_path),
+            "limits-response",
+        )?;
+        if library_path != *registered_library_path {
+            return Err(BridgeProcessError::InvalidConfiguration(format!(
+                "limits-response library changed after registration: {registered_library_path}"
+            )));
+        }
+        let location_path =
+            project_relative_file(&project_root, &definition.location.path, "source location")?;
+        if context.previous_state == context.current_state
+            || !matches!(
+                context.current_state,
+                ProcedureLimitState::RedHigh | ProcedureLimitState::RedLow
+            )
+        {
+            return Ok(None);
+        }
+        let run_id = self.next_generated_run_id("limits")?;
+        let request_id = self
+            .supervisor
+            .send_request(HostRequest::InvokeLimitsResponse {
+                run_id: run_id.as_str().to_owned(),
+                extension: LimitsResponseDescriptor {
+                    class_name: definition.class_name.clone(),
+                    library_path,
+                    arguments: definition.arguments.clone(),
+                    location: WireSourceLocation {
+                        path: location_path,
+                        line: u32::try_from(definition.location.line).map_err(|_| {
+                            protocol_error("extension source line exceeds the IPC limit")
+                        })?,
+                        column: u32::try_from(definition.location.column).map_err(|_| {
+                            protocol_error("extension source column exceeds the IPC limit")
+                        })?,
+                    },
+                },
+                context: LimitsResponseContext {
+                    target: context.target,
+                    packet: context.packet,
+                    item: context.item,
+                    previous_state: context.previous_state.into(),
+                    current_state: context.current_state.into(),
+                    value: context.value.map(value_to_ipc),
+                },
+            })?;
+        self.runs.insert(
+            run_id.clone(),
+            RunProgress {
+                last_sequence: 0,
+                state: ProcedureRunState::Starting,
+                supports_controls: false,
+                callback_ids: HashSet::new(),
+            },
+        );
+        self.pending_requests.insert(
+            request_id,
+            PendingRequest::LimitsResponse {
+                run_id: run_id.clone(),
+                class_name: definition.class_name.clone(),
+            },
+        );
+        Ok(Some((run_id, ProcedureRequestId(request_id.0))))
     }
 
     pub fn start_procedure(
@@ -130,12 +289,7 @@ impl ProcedureBridge {
             column: u32::try_from(definition.location.column)
                 .map_err(|_| protocol_error("procedure source column exceeds the IPC limit"))?,
         };
-        let run_id =
-            ProcedureRunId::new(format!("run-{}-{}", std::process::id(), self.next_run_id));
-        self.next_run_id = self
-            .next_run_id
-            .checked_add(1)
-            .ok_or(BridgeProcessError::RunIdExhausted)?;
+        let run_id = self.next_generated_run_id("procedure")?;
         let request_id = self.supervisor.send_request(HostRequest::StartProcedure {
             run_id: run_id.as_str().to_owned(),
             procedure: ProcedureDescriptor {
@@ -152,6 +306,7 @@ impl ProcedureBridge {
             RunProgress {
                 last_sequence: 0,
                 state: ProcedureRunState::Starting,
+                supports_controls: true,
                 callback_ids: HashSet::new(),
             },
         );
@@ -169,6 +324,11 @@ impl ProcedureBridge {
             .runs
             .get(run_id)
             .ok_or_else(|| protocol_error("cannot control an unknown procedure run"))?;
+        if !run.supports_controls {
+            return Err(protocol_error(
+                "controls are unsupported while a limits response is running",
+            ));
+        }
         match control {
             ProcedureControl::Pause if run.state != ProcedureRunState::Running => {
                 return Err(protocol_error("pause requires a running procedure"));
@@ -300,42 +460,72 @@ impl ProcedureBridge {
             .pending_requests
             .remove(&request_id)
             .ok_or_else(|| protocol_error("service returned an unknown request ID"))?;
-        let (expected_run_id, expected_start) = match pending {
-            PendingRequest::Start(run_id) => (run_id, true),
-            PendingRequest::Control(run_id) => (run_id, false),
+        let terminal_run = match &pending {
+            PendingRequest::Start(run_id) | PendingRequest::LimitsResponse { run_id, .. } => {
+                Some(run_id.clone())
+            }
+            PendingRequest::Control(_) => None,
         };
         match outcome {
             ResponseOutcome::Rejected(error) => {
-                if expected_start {
-                    self.runs.remove(&expected_run_id);
+                if let Some(run_id) = terminal_run {
+                    self.remove_run(&run_id);
                 }
                 Ok(ProcedureResponse::Rejected(diagnostic_from_error(
                     error,
                     &self.project_root()?,
                 )?))
             }
-            ResponseOutcome::Accepted(HostResponse::ProcedureStarted { run_id })
-                if expected_start && run_id == expected_run_id.as_str() =>
-            {
-                Ok(ProcedureResponse::Started {
-                    run_id: expected_run_id,
-                })
-            }
-            ResponseOutcome::Accepted(HostResponse::ControlAccepted { run_id, state })
-                if !expected_start && run_id == expected_run_id.as_str() =>
-            {
-                Ok(ProcedureResponse::ControlAccepted {
-                    run_id: expected_run_id,
-                    state: state.into(),
-                })
-            }
-            _ => {
-                if expected_start {
-                    self.runs.remove(&expected_run_id);
+            ResponseOutcome::Accepted(response) => {
+                let result = match (&pending, response) {
+                    (
+                        PendingRequest::Start(expected_run_id),
+                        HostResponse::ProcedureStarted { run_id },
+                    ) if run_id == expected_run_id.as_str() => Some(ProcedureResponse::Started {
+                        run_id: expected_run_id.clone(),
+                    }),
+                    (
+                        PendingRequest::Control(expected_run_id),
+                        HostResponse::ControlAccepted { run_id, state },
+                    ) if run_id == expected_run_id.as_str() => {
+                        Some(ProcedureResponse::ControlAccepted {
+                            run_id: expected_run_id.clone(),
+                            state: state.into(),
+                        })
+                    }
+                    (
+                        PendingRequest::LimitsResponse {
+                            run_id: expected_run_id,
+                            class_name: expected_class_name,
+                        },
+                        HostResponse::LimitsResponseCompleted {
+                            run_id,
+                            class_name,
+                            result,
+                        },
+                    ) if run_id == expected_run_id.as_str()
+                        && class_name == expected_class_name.as_str() =>
+                    {
+                        self.remove_run(expected_run_id);
+                        Some(ProcedureResponse::LimitsResponseCompleted {
+                            run_id: expected_run_id.clone(),
+                            class_name,
+                            result: value_from_ipc(result),
+                        })
+                    }
+                    _ => None,
+                };
+                match result {
+                    Some(response) => Ok(response),
+                    None => {
+                        if let Some(run_id) = terminal_run {
+                            self.remove_run(&run_id);
+                        }
+                        Err(protocol_error(
+                            "extension or procedure response does not match its request",
+                        ))
+                    }
                 }
-                Err(protocol_error(
-                    "procedure response does not match its request",
-                ))
             }
         }
     }
@@ -408,6 +598,24 @@ impl ProcedureBridge {
         self.pending_requests.clear();
         self.runs.clear();
         self.pending_callbacks.clear();
+    }
+
+    fn remove_run(&mut self, run_id: &ProcedureRunId) {
+        self.runs.remove(run_id);
+        self.pending_callbacks
+            .retain(|(pending_run, _)| pending_run != run_id);
+    }
+
+    fn next_generated_run_id(&mut self, kind: &str) -> Result<ProcedureRunId, BridgeProcessError> {
+        let value = self.next_run_id;
+        self.next_run_id = self
+            .next_run_id
+            .checked_add(1)
+            .ok_or(BridgeProcessError::RunIdExhausted)?;
+        Ok(ProcedureRunId::new(format!(
+            "{kind}-{}-{value}",
+            std::process::id()
+        )))
     }
 }
 
@@ -832,6 +1040,21 @@ impl From<ipc::OutputStream> for ProcedureOutputStream {
     }
 }
 
+impl From<ProcedureLimitState> for LimitState {
+    fn from(value: ProcedureLimitState) -> Self {
+        match value {
+            ProcedureLimitState::Blue => Self::Blue,
+            ProcedureLimitState::Green => Self::Green,
+            ProcedureLimitState::YellowLow => Self::YellowLow,
+            ProcedureLimitState::YellowHigh => Self::YellowHigh,
+            ProcedureLimitState::RedLow => Self::RedLow,
+            ProcedureLimitState::RedHigh => Self::RedHigh,
+            ProcedureLimitState::Stale => Self::Stale,
+            ProcedureLimitState::Disabled => Self::Disabled,
+        }
+    }
+}
+
 impl From<ipc::InputKind> for ProcedureInputKind {
     fn from(value: ipc::InputKind) -> Self {
         match value {
@@ -890,6 +1113,67 @@ impl From<ProcedureDiagnosticCode> for BridgeErrorCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn limits_response_fixture() -> (PathBuf, BridgeConfig, ProcedureLimitsResponseDefinition) {
+        let root = std::env::temp_dir().join(format!(
+            "cosmos-procedure-limits-test-{}",
+            std::process::id()
+        ));
+        let project_root = root.join("project");
+        let application_root = root.join("application");
+        let library_path = project_root
+            .join("targets")
+            .join("INST")
+            .join("lib")
+            .join("example_limits_response.rb");
+        let declaration_path = project_root
+            .join("targets")
+            .join("INST")
+            .join("cmd_tlm")
+            .join("inst_tlm.txt");
+        std::fs::create_dir_all(library_path.parent().expect("library parent"))
+            .expect("limits library directory");
+        std::fs::create_dir_all(declaration_path.parent().expect("declaration parent"))
+            .expect("limits declaration directory");
+        std::fs::create_dir_all(&application_root).expect("application directory");
+        std::fs::write(&library_path, b"# limits response").expect("limits library");
+        std::fs::write(
+            &declaration_path,
+            b"LIMITS_RESPONSE example_limits_response.rb",
+        )
+        .expect("limits declaration");
+        let ruby_executable = application_root.join("ruby");
+        let service_entrypoint = application_root.join("bridge.rb");
+        std::fs::write(&ruby_executable, b"ruby").expect("ruby executable placeholder");
+        std::fs::write(&service_entrypoint, b"# service").expect("service placeholder");
+        let config = BridgeConfig {
+            ruby_executable,
+            service_entrypoint,
+            required_runtime: crate::process::RubyRuntimeVersion { major: 2, minor: 5 },
+            project_root: project_root.clone(),
+            allowed_libraries: vec![library_path.clone()],
+            read_roots: Vec::new(),
+            write_roots: Vec::new(),
+            environment: Default::default(),
+            runtime_probe_timeout: std::time::Duration::from_secs(1),
+            startup_timeout: std::time::Duration::from_secs(1),
+            io_timeout: std::time::Duration::from_secs(1),
+            shutdown_timeout: std::time::Duration::from_secs(1),
+        };
+        let definition = ProcedureLimitsResponseDefinition {
+            class_name: "example_limits_response.rb".to_owned(),
+            arguments: vec!["custom setting".to_owned()],
+            location: cosmos_config::SourceLocation {
+                path: declaration_path
+                    .strip_prefix(&project_root)
+                    .expect("relative declaration path")
+                    .to_path_buf(),
+                line: 11,
+                column: 5,
+            },
+        };
+        (root, config, definition)
+    }
 
     #[test]
     fn callback_values_round_trip_including_non_finite_numbers() {
@@ -1006,6 +1290,7 @@ mod tests {
             RunProgress {
                 last_sequence: 0,
                 state: ProcedureRunState::Starting,
+                supports_controls: false,
                 callback_ids: HashSet::new(),
             },
         );
@@ -1092,6 +1377,7 @@ mod tests {
             RunProgress {
                 last_sequence: 0,
                 state: ProcedureRunState::Starting,
+                supports_controls: true,
                 callback_ids: HashSet::new(),
             },
         );
@@ -1111,5 +1397,171 @@ mod tests {
                 ResponseOutcome::Accepted(HostResponse::ShutdownAccepted),
             )
             .is_err());
+    }
+
+    #[test]
+    fn limits_response_classes_require_an_explicit_allowed_library() {
+        let (root, config, definition) = limits_response_fixture();
+        let library_path = config.allowed_libraries[0].clone();
+        let unlisted_path = config
+            .project_root
+            .join("targets")
+            .join("INST")
+            .join("lib")
+            .join("unlisted.rb");
+        std::fs::write(&unlisted_path, b"# unlisted").expect("unlisted library");
+        let mut bridge = ProcedureBridge::new(Some(config));
+        bridge
+            .allow_limits_response(&definition.class_name, &library_path)
+            .expect("configured limits-response library should be accepted");
+        assert!(matches!(
+            bridge.allow_limits_response("unlisted.rb", &unlisted_path),
+            Err(BridgeProcessError::InvalidConfiguration(message))
+                if message.contains("not in the bridge library allowlist")
+        ));
+        assert!(bridge
+            .allow_limits_response(&definition.class_name, &library_path)
+            .is_err());
+
+        let context = ProcedureLimitsResponseContext {
+            target: "INST".to_owned(),
+            packet: "HEALTH_STATUS".to_owned(),
+            item: "TEMP1".to_owned(),
+            previous_state: ProcedureLimitState::Blue,
+            current_state: ProcedureLimitState::YellowHigh,
+            value: Some(ProcedureValue::Number(65.0)),
+        };
+        assert_eq!(
+            bridge
+                .invoke_limits_response(&definition, context.clone())
+                .expect("non-red transitions are no-ops"),
+            None
+        );
+
+        let mut denied_definition = definition.clone();
+        denied_definition.class_name = "unlisted_response.rb".to_owned();
+        assert!(matches!(
+            bridge.invoke_limits_response(&denied_definition, context),
+            Err(BridgeProcessError::ExtensionNotAllowlisted(class_name))
+                if class_name == "unlisted_response.rb"
+        ));
+        std::fs::remove_dir_all(root).expect("remove limits-response fixture");
+    }
+
+    #[test]
+    fn limits_response_request_round_trips_context_and_runtime_result() {
+        let request = HostRequest::InvokeLimitsResponse {
+            run_id: "limits-42".to_owned(),
+            extension: LimitsResponseDescriptor {
+                class_name: "example_limits_response.rb".to_owned(),
+                library_path: "targets/INST/lib/example_limits_response.rb".to_owned(),
+                arguments: vec!["custom setting".to_owned()],
+                location: WireSourceLocation {
+                    path: "targets/INST/cmd_tlm/inst_tlm.txt".to_owned(),
+                    line: 11,
+                    column: 5,
+                },
+            },
+            context: LimitsResponseContext {
+                target: "INST".to_owned(),
+                packet: "HEALTH_STATUS".to_owned(),
+                item: "TEMP1".to_owned(),
+                previous_state: LimitState::YellowHigh,
+                current_state: LimitState::RedHigh,
+                value: Some(IpcValue::Number(86.0)),
+            },
+        };
+        let response = HostResponse::LimitsResponseCompleted {
+            run_id: "limits-42".to_owned(),
+            class_name: "example_limits_response.rb".to_owned(),
+            result: IpcValue::Null,
+        };
+
+        assert_eq!(
+            serde_json::from_slice::<HostRequest>(
+                &serde_json::to_vec(&request).expect("request serialization")
+            )
+            .expect("request deserialization"),
+            request
+        );
+        assert_eq!(
+            serde_json::from_slice::<HostResponse>(
+                &serde_json::to_vec(&response).expect("response serialization")
+            )
+            .expect("response deserialization"),
+            response
+        );
+    }
+
+    #[test]
+    fn limits_response_result_must_match_the_allowlisted_call() {
+        let run_id = ProcedureRunId::new("limits-42");
+        let class_name = "example_limits_response.rb".to_owned();
+        let mut bridge = ProcedureBridge::new(None);
+        bridge.runs.insert(
+            run_id.clone(),
+            RunProgress {
+                last_sequence: 0,
+                state: ProcedureRunState::Starting,
+                supports_controls: false,
+                callback_ids: HashSet::new(),
+            },
+        );
+        bridge.pending_requests.insert(
+            RequestId(42),
+            PendingRequest::LimitsResponse {
+                run_id: run_id.clone(),
+                class_name: class_name.clone(),
+            },
+        );
+
+        let response = bridge
+            .handle_response(
+                RequestId(42),
+                ResponseOutcome::Accepted(HostResponse::LimitsResponseCompleted {
+                    run_id: run_id.as_str().to_owned(),
+                    class_name: class_name.clone(),
+                    result: IpcValue::String("done".to_owned()),
+                }),
+            )
+            .expect("matching extension result should be accepted");
+        assert_eq!(
+            response,
+            ProcedureResponse::LimitsResponseCompleted {
+                run_id: run_id.clone(),
+                class_name,
+                result: ProcedureValue::String("done".to_owned()),
+            }
+        );
+        assert!(!bridge.runs.contains_key(&run_id));
+
+        let next_run_id = ProcedureRunId::new("limits-43");
+        bridge.runs.insert(
+            next_run_id.clone(),
+            RunProgress {
+                last_sequence: 0,
+                state: ProcedureRunState::Starting,
+                supports_controls: false,
+                callback_ids: HashSet::new(),
+            },
+        );
+        bridge.pending_requests.insert(
+            RequestId(43),
+            PendingRequest::LimitsResponse {
+                run_id: next_run_id.clone(),
+                class_name: "example_limits_response.rb".to_owned(),
+            },
+        );
+        assert!(bridge
+            .handle_response(
+                RequestId(43),
+                ResponseOutcome::Accepted(HostResponse::LimitsResponseCompleted {
+                    run_id: next_run_id.as_str().to_owned(),
+                    class_name: "wrong.rb".to_owned(),
+                    result: IpcValue::Null,
+                }),
+            )
+            .is_err());
+        assert!(!bridge.runs.contains_key(&next_run_id));
     }
 }

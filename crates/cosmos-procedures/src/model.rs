@@ -17,6 +17,35 @@ pub struct ProcedureArgument {
     pub value: ProcedureValue,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProcedureLimitsResponseDefinition {
+    pub class_name: String,
+    pub arguments: Vec<String>,
+    pub location: SourceLocation,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProcedureLimitState {
+    Blue,
+    Green,
+    YellowLow,
+    YellowHigh,
+    RedLow,
+    RedHigh,
+    Stale,
+    Disabled,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProcedureLimitsResponseContext {
+    pub target: String,
+    pub packet: String,
+    pub item: String,
+    pub previous_state: ProcedureLimitState,
+    pub current_state: ProcedureLimitState,
+    pub value: Option<ProcedureValue>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ProcedureId(String);
 
