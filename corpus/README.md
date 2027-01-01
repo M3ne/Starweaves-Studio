@@ -78,6 +78,20 @@ The `cosmos-transport` crate contains in-memory lifecycle, partial framing,
 CRC, override, ignore, timeout, queue, reconnect, and cancellation tests.
 Packet-log and replay artifacts remain Phase 3 acceptance work.
 
+## Phase 3 Rust acceptance coverage
+
+The `cosmos-api` integration suite exercises the Phase 1 demo model together
+with `cosmos-server`, `cosmos-replay`, packet-log, replay, and JSON API behavior.
+It compares packet-log metadata, raw record buffers, timestamps, offsets, size,
+and SHA-256; replay sequence offsets and packet order; and selected server API
+response shapes against the Phase 0 golden JSON files.
+
+Negative integration cases cover malformed replay offsets and indices, zero
+capacity queues, unknown JSON methods, missing arguments, invalid hex buffers,
+unattached server state, and lifecycle cancellation. The existing
+`differential-harness.py` remains available for explicit Ruby-versus-Rust
+adapter runs where a Ruby baseline command is available.
+
 Run `powershell -ExecutionPolicy Bypass -File .\phase0\run.ps1` from Windows
 PowerShell to rebuild the Docker baseline, regenerate every artifact, and
 refresh the source inventory.

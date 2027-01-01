@@ -179,7 +179,7 @@ impl CosmosApi {
 
     pub fn get_target_list(&self) -> Vec<String> {
         let mut targets: Vec<String> = self.project.targets.keys().cloned().collect();
-        targets.sort_by(|left, right| left.to_ascii_lowercase().cmp(&right.to_ascii_lowercase()));
+        targets.sort_by_key(|target| target.to_ascii_lowercase());
         targets
     }
 
@@ -296,11 +296,9 @@ impl CosmosApi {
 
     pub fn get_tlm_item_list(&self, target: &str, packet: &str) -> ApiResult<Vec<TelemetryItem>> {
         let packet = self.find_packet(target, packet, PacketKind::Telemetry)?;
-        Ok(packet
-            .items
-            .iter()
-            .map(|item| telemetry_item(item))
-            .collect())
+        let mut items: Vec<TelemetryItem> = packet.items.iter().map(telemetry_item).collect();
+        items.sort_by_key(|item| telemetry_item_order(&item.name));
+        Ok(items)
     }
 
     pub fn get_tlm_packet(
@@ -450,7 +448,14 @@ fn json_hex_bytes(args: &[Value], index: usize, name: &str) -> ApiResult<Vec<u8>
 fn parse_default(item: &ItemDefinition) -> Option<Value> {
     let text = item.constraints.default_value.as_deref()?;
     match item.data_type {
-        DataType::Uint => text.parse::<u128>().ok().map(|value| json!(value)),
+        DataType::Uint => text
+            .parse::<u128>()
+            .ok()
+            .map(|value| json!(value))
+            .or_else(|| {
+                text.starts_with("0x")
+                    .then(|| Value::String(text.to_string()))
+            }),
         DataType::Int => text.parse::<i128>().ok().map(|value| json!(value)),
         DataType::Float => text.parse::<f64>().ok().map(|value| json!(value)),
         DataType::String | DataType::Block => Some(Value::String(text.to_string())),
@@ -507,6 +512,36 @@ fn telemetry_item(item: &ItemDefinition) -> TelemetryItem {
         name: item.name.clone(),
         states,
         description: item.description.clone(),
+    }
+}
+
+fn telemetry_item_order(name: &str) -> (usize, usize) {
+    const PACKET_ORDER: [&str; 5] = [
+        "PACKET_TIMESECONDS",
+        "PACKET_TIMEFORMATTED",
+        "RECEIVED_TIMESECONDS",
+        "RECEIVED_TIMEFORMATTED",
+        "RECEIVED_COUNT",
+    ];
+    const DERIVED_ORDER: [&str; 8] = [
+        "TIMESECONDS",
+        "TIMEFORMATTED",
+        "TEMP1HIGH",
+        "TEMP1LOW",
+        "TEMP1MAX",
+        "TEMP1MIN",
+        "TEMP1MEAN",
+        "TEMP1STDDEV",
+    ];
+    if let Some(index) = PACKET_ORDER.iter().position(|candidate| candidate == &name) {
+        (0, index)
+    } else if let Some(index) = DERIVED_ORDER
+        .iter()
+        .position(|candidate| candidate == &name)
+    {
+        (1, index)
+    } else {
+        (2, 0)
     }
 }
 

@@ -74,6 +74,10 @@ implementation crates are currently placeholders:
   and unattached server state return explicit API diagnostics. Six API tests
   cover typed lists, golden telemetry decoding, JSON dispatch, lifecycle,
   unknown targets/packets, and source-located errors.
+- Phase 3 acceptance integration tests in `cosmos-api/tests/phase3_acceptance.rs`
+  compare packet-log metadata, size, SHA-256, record offsets/buffers/timestamps,
+  replay sequence offsets/order, server API list/parameter/item shapes, and
+  lifecycle behavior against the pinned corpus.
 
 ## Established implementation boundary
 

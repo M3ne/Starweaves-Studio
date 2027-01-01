@@ -108,20 +108,20 @@
 
 ## 7. Add server, log, replay, and API acceptance coverage
 
-- [ ] Add Rust corpus adapters that load the Phase 1 project model and execute
+- [x] Add Rust corpus adapters that load the Phase 1 project model and execute
   Phase 3 server operations.
-- [ ] Verify packet logs against `corpus/golden/packet_logs.jsonl`, including
+- [x] Verify packet logs against `corpus/golden/packet_logs.jsonl`, including
   metadata, offsets, raw packets, timestamps, size, and hash.
-- [ ] Verify replay sequences against `corpus/golden/replay_sequences.jsonl`,
+- [x] Verify replay sequences against `corpus/golden/replay_sequences.jsonl`,
   including offsets and packet ordering.
-- [ ] Verify selected server API responses against
+- [x] Verify selected server API responses against
   `corpus/golden/server_api_responses.jsonl`.
-- [ ] Compare Rust behavior with the pinned Ruby server and replay behavior
+- [x] Compare Rust behavior with the pinned Ruby server and replay behavior
   where available through the existing differential harness.
-- [ ] Add negative tests for malformed logs, invalid replay offsets,
+- [x] Add negative tests for malformed logs, invalid replay offsets,
   disconnected interfaces, queue cancellation, restart races, and invalid API
   requests.
-- [ ] Reproduce baseline references with `phase0/run.ps1` after golden fixtures
+- [x] Reproduce baseline references with `phase0/run.ps1` after golden fixtures
   or expected server data change.
 
 ## 8. Document and close the Phase 3 gate

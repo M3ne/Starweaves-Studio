@@ -378,9 +378,8 @@ impl ServerCoordinator {
                 for (name, interface) in &mut self.interfaces {
                     let interface_events = interface
                         .handle_command(cosmos_transport::InterfaceCommand::Start)
-                        .map_err(|error| {
+                        .inspect_err(|_error| {
                             self.state = ServerState::Failed;
-                            error
                         })?;
                     for event in interface_events {
                         events.extend(ServerCoordinator::map_interface_event(name, event));
@@ -686,10 +685,7 @@ impl ServerCoordinator {
             state.stale = true;
             state.limits_state = LimitsState::Stale;
         } else {
-            runtime
-                .items
-                .entry(item.to_ascii_uppercase())
-                .or_insert_with(cosmos_codec::ItemRuntimeState::default);
+            runtime.items.entry(item.to_ascii_uppercase()).or_default();
             let state = runtime
                 .items
                 .get_mut(&item.to_ascii_uppercase())
