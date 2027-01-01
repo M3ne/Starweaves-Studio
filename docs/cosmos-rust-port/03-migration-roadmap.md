@@ -57,8 +57,10 @@ that is not explicitly documented.
 
 **Goal:** Replace the command/telemetry server core.
 
-**Status:** Planned. Implementation is deferred until the Phase 3 planning
-document and exit-gate checklist are complete.
+**Status:** Complete for the fixture-backed server, packet-log, replay, and
+JSON API subset. Arbitrary Ruby server/project extensions, procedure execution,
+desktop UI integration, and the Ruby compatibility process remain outside this
+gate.
 
 - Implement server orchestration and typed state.
 - Port routers, background tasks, packet logging, limits events, and replay.

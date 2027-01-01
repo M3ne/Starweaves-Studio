@@ -26,18 +26,11 @@ Phase 3 closes when:
 
 ## Current status
 
-**Planning status:** Open. The server implementation boundary is established;
-all work-package checklist items for boundary review are complete. The
-implementation crates are currently placeholders:
-
-- `cosmos-server/src/lib.rs` is a boundary comment for server orchestration.
-- `cosmos-replay/src/lib.rs` is a boundary comment for packet-log and replay
-  behavior.
-- `cosmos-api/src/lib.rs` is a boundary comment for typed local APIs and JSON
-  compatibility APIs.
-- `cosmos-procedures` remains separate and is not a Phase 3 implementation
-  dependency.
-- `cosmos-desktop` remains separate and is not required for server gate testing.
+**Gate status:** Closed for the fixture-backed server, packet-log, replay, and
+JSON API subset. Implementation and acceptance coverage are present in
+`cosmos-server`, `cosmos-replay`, and `cosmos-api`. Arbitrary Ruby server
+extensions, procedure execution, Tauri/React desktop integration, Qt, and the
+Phase 4 compatibility bridge remain outside this gate.
 - `cosmos-server` now provides `ServerCoordinator`, explicit server states,
   typed interface ownership, command routing, telemetry runtime update, router
   state, bounded server events, stale packet state, limits and processor
@@ -218,6 +211,27 @@ Packet-log and replay behavior should be independent of the desktop host.
 The API must preserve request names and response shapes represented by the Phase
 0 server corpus. It must not silently substitute success for invalid parameters,
 unsupported operations, or disconnected runtime state.
+
+## Phase 3 exit
+
+The closure criteria are verified:
+
+- packet-log metadata and records match the pinned fixture, including the
+  764-byte size and SHA-256;
+- replay sequence offsets and packet order match `[128, 340]`;
+- selected target, command, telemetry, parameter, item, and packet JSON shapes
+  match the Phase 0 server API golden;
+- server lifecycle, limits, counters, stale state, routing, cancellation,
+  restart, shutdown, and queue backpressure are covered by Rust tests;
+- source-located errors cover malformed logs, replay offsets, API requests,
+  interface state, queue saturation, and unsupported operations; and
+- formatting, workspace tests, Clippy, corpus validation, and Python validation
+  pass.
+
+The original gate excludes arbitrary Ruby procedure/server extension execution,
+the Ruby compatibility bridge, Tauri/React desktop integration, Qt, and
+dynamic XTCE layouts. These remain explicit future work rather than omitted
+Phase 3 success claims.
 
 ## Packet-log target
 

@@ -126,14 +126,14 @@
 
 ## 8. Document and close the Phase 3 gate
 
-- [ ] Add `docs/cosmos-rust-port/phase3-server-logs-replay.md` with target,
+- [x] Add `docs/cosmos-rust-port/phase3-server-logs-replay.md` with target,
   current status, modules, API behavior, supported packet-log/replay behavior,
   intentional differences, and verification commands.
-- [ ] Link Phase 3 status from the documentation index.
-- [ ] Update the roadmap status for Phase 3 after the exit gate passes.
-- [ ] Update `corpus/README.md` for new Rust acceptance coverage or changed
+- [x] Link Phase 3 status from the documentation index.
+- [x] Update the roadmap status for Phase 3 after the exit gate passes.
+- [x] Update `corpus/README.md` for new Rust acceptance coverage or changed
   corpus semantics.
-- [ ] Run formatting, workspace tests, Clippy, corpus validation, and Python
+- [x] Run formatting, workspace tests, Clippy, corpus validation, and Python
   validation:
 
   ```powershell
@@ -144,14 +144,14 @@
   python -m unittest discover -s scripts -p "test_*.py"
   ```
 
-- [ ] Confirm the existing Rust JSON API clients receive compatible responses
+- [x] Confirm the existing Rust JSON API clients receive compatible responses
   or document exact intentional differences.
-- [ ] Confirm packet logs are readable and reproduce corpus metadata and packet
+- [x] Confirm packet logs are readable and reproduce corpus metadata and packet
   records.
-- [ ] Confirm replay position, timing, and packet ordering match the corpus.
-- [ ] Confirm graceful shutdown and restart leave no interfaces or tasks
+- [x] Confirm replay position, timing, and packet ordering match the corpus.
+- [x] Confirm graceful shutdown and restart leave no interfaces or tasks
   running.
-- [ ] Record unsupported server features and Ruby custom behavior as explicit
+- [x] Record unsupported server features and Ruby custom behavior as explicit
   future work, not a Phase 3 success fallback.
 
 **Phase 3 exit:** Existing clients can use the Rust JSON API; replay and packet
