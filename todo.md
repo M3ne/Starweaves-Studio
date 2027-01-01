@@ -19,7 +19,9 @@
 - [ ] Capture Ruby reference results for those cases when a
   procedure-capable pinned baseline is available. The current Phase 0 runner
   does not execute project procedures, so source-derived expectations are not
-  differential verification.
+  differential verification. A separate direct invocation of the accepted
+  limits-response fixture verified its command mapping in the pinned Ruby
+  environment; procedure and peer-backed results remain open.
 - [x] Define the proposed Rust-host opt-in policy, Ruby 2.5 compatibility
   target, executable/dependency validation, process environment, approved
   roots, and explicit limitations of application-level allowlists.
@@ -93,7 +95,7 @@
   intentional differences and unsupported Ruby features.
 - [ ] Confirm bridge behavior does not alter project files or access paths
   outside the approved capability policy.
-- [ ] Run formatting, workspace tests, Clippy, corpus validation, and Python
+- [x] Run formatting, workspace tests, Clippy, corpus validation, and Python
   validation:
 
   ```powershell

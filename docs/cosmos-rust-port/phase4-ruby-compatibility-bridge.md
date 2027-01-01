@@ -54,10 +54,12 @@ procedure/limits-response dispatch, but no Ruby peer service:
 - The repository includes a pinned COSMOS 4.5.2 baseline workflow for corpus
   generation; this is not itself a Ruby compatibility service.
 
-The first-pass inventory below defines candidate acceptance inputs. Reference
-outputs still need to be captured with a procedure-capable pinned baseline;
-the existing `phase0/run.ps1` only regenerates the currently defined corpus and
-does not run project procedures.
+The first-pass inventory below defines candidate acceptance inputs. Procedure
+reference outputs still need to be captured with a procedure-capable pinned
+baseline. A separate direct invocation of the accepted limits-response fixture
+has confirmed its method-level command mapping in the pinned environment; the
+existing `phase0/run.ps1` only regenerates the currently defined corpus and does
+not run project procedures.
 
 ## First-pass inventory and classification
 
@@ -108,13 +110,18 @@ target definitions; they are not yet Ruby-generated goldens:
 5. **Accepted limits-response adapter:** Drive the example item to `RED_HIGH`
    and `RED_LOW` and verify the corresponding command requests (`COLLECT`
    NORMAL/5 and `CLEAR`) through the typed server boundary. Other limits states
-   are no-ops; exact Ruby output and command behavior still need peer-backed
-   verification.
+   are no-ops. Directly invoking the checked-in Ruby method under the pinned
+   COSMOS 4.5.2 image produced `cmd("INST", "COLLECT", {"TYPE":"NORMAL",
+   "DURATION":5})` for `RED_HIGH`, `cmd_no_hazardous_check("INST", "CLEAR")`
+   for `RED_LOW`, and no command for `YELLOW_HIGH`. The command methods were
+   replaced with a recording sink, so this verifies the fixture method's
+   behavior, not the Ruby peer, IPC, or typed server boundary.
 
-Run these cases against the pinned COSMOS 4.5.2 procedure runner when a
+Run procedure cases 1–4 against the pinned COSMOS 4.5.2 procedure runner when a
 procedure-capable baseline is available. The current Phase 0 corpus does not
 contain their results, so source-derived expectations must not be presented as
-Ruby differential verification.
+Ruby differential verification. Case 5 has only the limited method-level
+reference result described above; its bridge-backed behavior remains unverified.
 
 ## Proposed opt-in and process policy
 
